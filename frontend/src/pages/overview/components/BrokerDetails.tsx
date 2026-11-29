@@ -148,7 +148,7 @@ export default function BrokerDetails({ data, loading }: BrokersPanelProps) {
           {visible.map(broker => <article key={broker.id} className="broker-detail-card" aria-label={name(broker)}>
             <header><div className="broker-detail-identity">
               <h3>{name(broker)}{broker.name && <small> · ID {broker.id}</small>}</h3>
-              {controllerRole(broker.id, data) && <span className="broker-detail-controller"><LuCrown aria-hidden="true" />{label(controllerRole(broker.id, data) === 'active' ? 'controller' : 'standbyController')}</span>}
+              {controllerRole(broker.id, data) && <span className="broker-detail-controller"><LuCrown className="broker-controller-crown" aria-hidden="true" />{label(controllerRole(broker.id, data) === 'active' ? 'controller' : 'standbyController')}</span>}
             </div>{brokerStatus(broker)}</header>
             <div className="broker-detail-address">{broker.address || unavailable}
               {broker.rack && <span> · {detail('rack')} {broker.rack}</span>}

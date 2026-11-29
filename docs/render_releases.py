@@ -10,6 +10,7 @@ from urllib.request import Request, urlopen
 
 
 VERSION = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+MERGE_SUBJECT = re.compile(r"^\s*(?:[-*+]\s+)?Merge (?:pull request #\d+\b|(?:remote-tracking )?branch\s+)")
 DOCS = Path(__file__).resolve().parent
 
 
@@ -38,7 +39,8 @@ def render(releases, repository, expected_tag="", output=DOCS):
             continue
         published[tag] = (tuple(map(int, match.groups())),
                           date.fromisoformat(release["published_at"][:10]),
-                          (release.get("body") or "").strip())
+                          "\n".join(line for line in (release.get("body") or "").splitlines()
+                                    if not MERGE_SUBJECT.match(line)).strip())
     if expected_tag and expected_tag not in published:
         raise ValueError(f"Официальный релиз {expected_tag} ещё не опубликован")
     tags = sorted(published, key=lambda tag: published[tag][0], reverse=True)

@@ -50,25 +50,28 @@ import (
 
 // ClusterHealthResponse — агрегированное состояние Kafka-кластера.
 type ClusterHealthResponse struct {
-	ClusterID         string                    `json:"clusterId,omitempty"`
-	ControllerQuorum  *controllerQuorumSnapshot `json:"controllerQuorum,omitempty"`
-	Status            string                    `json:"status"`
-	BrokerCount       int                       `json:"brokerCount"`
-	OnlineBrokers     int                       `json:"onlineBrokers"`
-	NetworkProblems   int                       `json:"networkProblems"`
-	ISR               ISRHealth                 `json:"isr"`
-	OfflinePartitions int                       `json:"offlinePartitions"`
-	UnderReplicated   int                       `json:"underReplicated"`
-	PartitionsTotal   int                       `json:"partitionsTotal"`
-	ReplicasTotal     int                       `json:"replicasTotal"`
-	Leaders           int                       `json:"leaders"`
-	Followers         int                       `json:"followers"`
-	Healthy           int                       `json:"healthy"`
-	Offline           int                       `json:"offline"`
-	RebalancingGroups int                       `json:"rebalancingGroups"`
-	EmptyGroups       int                       `json:"emptyGroups"`
-	DeadGroups        int                       `json:"deadGroups"`
-	Brokers           []HealthBrokerInfo        `json:"brokers"`
+	Assignments          *[]BrokerPartitionAssignment `json:"assignments,omitempty"`
+	AssignmentsPartial   bool                         `json:"assignmentsPartial,omitempty"`
+	BrokerCountsComplete bool                         `json:"brokerCountsComplete,omitempty"`
+	ClusterID            string                       `json:"clusterId,omitempty"`
+	ControllerQuorum     *controllerQuorumSnapshot    `json:"controllerQuorum,omitempty"`
+	Status               string                       `json:"status"`
+	BrokerCount          int                          `json:"brokerCount"`
+	OnlineBrokers        int                          `json:"onlineBrokers"`
+	NetworkProblems      int                          `json:"networkProblems"`
+	ISR                  ISRHealth                    `json:"isr"`
+	OfflinePartitions    int                          `json:"offlinePartitions"`
+	UnderReplicated      int                          `json:"underReplicated"`
+	PartitionsTotal      int                          `json:"partitionsTotal"`
+	ReplicasTotal        int                          `json:"replicasTotal"`
+	Leaders              int                          `json:"leaders"`
+	Followers            int                          `json:"followers"`
+	Healthy              int                          `json:"healthy"`
+	Offline              int                          `json:"offline"`
+	RebalancingGroups    int                          `json:"rebalancingGroups"`
+	EmptyGroups          int                          `json:"emptyGroups"`
+	DeadGroups           int                          `json:"deadGroups"`
+	Brokers              []HealthBrokerInfo           `json:"brokers"`
 }
 
 // ISRHealth показывает число ISR-реплик и общее число реплик.
@@ -79,6 +82,7 @@ type ISRHealth struct {
 
 // HealthBrokerInfo — компактная информация одного брокера.
 type HealthBrokerInfo struct {
+	Rack           string       `json:"rack,omitempty"`
 	ID             int32        `json:"id"`
 	Address        string       `json:"address"`
 	Online         bool         `json:"online"`
@@ -103,6 +107,10 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 	bootstrap := getProfileKeyFromRequest(r)
 	if bootstrap == "" {
 		sendJSONError(w, "Bootstrap server not provided", http.StatusBadRequest)
+		return
+	}
+	if r.URL.Query().Get("include") == "assignments" && !brokerReadRevisionMatches(r, bootstrap) {
+		sendJSONError(w, "Kafka profile changed", http.StatusConflict)
 		return
 	}
 
@@ -134,6 +142,7 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 		info := HealthBrokerInfo{
 			ID:             broker.ID(),
 			Address:        broker.Addr(),
+			Rack:           broker.Rack(),
 			BrokerStatus:   brokerUnknown,
 			Controller:     quorum.role(clusterID, broker.ID()) == "active",
 			ControllerRole: quorum.role(clusterID, broker.ID()),
@@ -165,6 +174,12 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 	underReplicated := 0
 	offlinePartitions := 0
 	partitionStateUnknown := false
+	var assignments *[]BrokerPartitionAssignment
+	assignmentsPartial := false
+	if r.URL.Query().Get("include") == "assignments" {
+		rows := make([]BrokerPartitionAssignment, 0)
+		assignments = &rows
+	}
 
 	for _, topic := range topics {
 		partitions, err := client.Partitions(topic)
@@ -199,7 +214,20 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 
-			if leader, leaderErr := client.Leader(topic, partition); leaderErr == nil && leader != nil {
+			leader, leaderErr := client.Leader(topic, partition)
+			if assignments != nil {
+				if len(*assignments) >= maxBrokerAssignments {
+					assignmentsPartial = true
+				} else {
+					var leaderID *int32
+					if leaderErr == nil && leader != nil {
+						id := leader.ID()
+						leaderID = &id
+					}
+					*assignments = append(*assignments, BrokerPartitionAssignment{Topic: topic, ID: partition, Leader: leaderID, Replicas: replicas, ISR: isr})
+				}
+			}
+			if leaderErr == nil && leader != nil {
 				leaderCount++
 				if brokerIndex, ok := brokerByID[leader.ID()]; ok {
 					healthBrokers[brokerIndex].LeaderCount++
@@ -295,6 +323,7 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if _, latestRevision := kafkaAuthProfileSnapshot(bootstrap); latestRevision != metadataRevision || r.Context().Err() != nil {
+		assignments = nil
 		quorum = nil
 		for i := range healthBrokers {
 			healthBrokers[i].Controller = false
@@ -314,12 +343,15 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_ = json.NewEncoder(w).Encode(ClusterHealthResponse{
-		ClusterID:        clusterID,
-		ControllerQuorum: quorum,
-		Status:           status,
-		BrokerCount:      len(brokers),
-		OnlineBrokers:    onlineBrokers,
-		NetworkProblems:  networkProblems,
+		Assignments:          assignments,
+		AssignmentsPartial:   assignments != nil && (assignmentsPartial || partitionStateUnknown),
+		BrokerCountsComplete: assignments != nil && !partitionStateUnknown,
+		ClusterID:            clusterID,
+		ControllerQuorum:     quorum,
+		Status:               status,
+		BrokerCount:          len(brokers),
+		OnlineBrokers:        onlineBrokers,
+		NetworkProblems:      networkProblems,
 		ISR: ISRHealth{
 			InSync: inSyncReplicas,
 			Total:  totalReplicas,

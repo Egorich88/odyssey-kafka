@@ -194,6 +194,7 @@ func main() {
 	http.HandleFunc("/api/overview/health", getDashboardHealthHandler)
 	http.HandleFunc("/api/overview/brokers", getDashboardBrokersHandler)
 	http.HandleFunc("/api/overview/brokers-detailed", GetBrokersHandler)
+	http.HandleFunc("/api/overview/broker-config", getBrokerConfigHandler)
 	http.HandleFunc("/api/overview/consumer-groups", getDashboardConsumerGroupsHandler)
 	http.HandleFunc("/api/overview/partitions", getDashboardPartitionsHandler)
 	http.HandleFunc("/api/overview/throughput", getDashboardThroughputHandler)

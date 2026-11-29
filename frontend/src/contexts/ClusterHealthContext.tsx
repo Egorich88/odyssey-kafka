@@ -7,7 +7,7 @@ import { isSameHealthProfile } from '../pages/overview/clusterHealthProfile';
 const ClusterHealthContext = createContext<{ data: any; loading: boolean }>({ data: null, loading: true });
 
 // Один запрос health обслуживает Header и Overview через общий цикл обновления.
-export function ClusterHealthProvider({ children }: { children: ReactNode }) {
+export function ClusterHealthProvider({ children, includeAssignments = false }: { children: ReactNode; includeAssignments?: boolean }) {
   const { currentCluster } = useCluster();
   const { refreshPulse } = useDashboardControls();
   const [snapshot, setSnapshot] = useState<{ profile: typeof currentCluster; data: any } | null>(null);
@@ -19,8 +19,8 @@ export function ClusterHealthProvider({ children }: { children: ReactNode }) {
     if (!currentCluster || !connected) return;
     const request = new AbortController();
     setLoading(true);
-    void axios.get('/api/overview/health', {
-      headers: { 'X-Kafka-Profile-ID': currentCluster.id },
+    void axios.get(includeAssignments ? '/api/overview/health?include=assignments' : '/api/overview/health', {
+      headers: { 'X-Kafka-Profile-ID': currentCluster.id, ...(includeAssignments && { 'X-Kafka-Profile-Revision': String(currentCluster.revision) }) },
       signal: request.signal,
     }).then(response => {
       if (!request.signal.aborted) setSnapshot({ profile: currentCluster, data: response.data });
@@ -30,7 +30,7 @@ export function ClusterHealthProvider({ children }: { children: ReactNode }) {
       if (!request.signal.aborted) setLoading(false);
     });
     return () => request.abort();
-  }, [currentCluster, connected, refreshPulse]);
+  }, [currentCluster, connected, refreshPulse, includeAssignments]);
 
   const value = useMemo(() => ({
     data: connected && matches ? snapshot.data : null,
