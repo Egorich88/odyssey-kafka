@@ -225,7 +225,7 @@ const Layout = () => {
 
       {/* Основная область контента */}
       <DashboardControlsProvider>
-        <ClusterHealthProvider>
+        <ClusterHealthProvider includeAssignments={location.pathname === '/brokers'}>
         <main className="main-content">
           <PageHeader
             title={currentPage.title}

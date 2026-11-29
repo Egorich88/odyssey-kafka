@@ -202,7 +202,7 @@ export default function BrokersPanel({ data, loading = false }: BrokersPanelProp
                         <span title={address}>{address}</span>
                       </span>
                       <small className={'broker-' + status}>{statusLabel}</small>
-                      {controllerRole(broker.id, data) && <small className="broker-controller">{label(controllerRole(broker.id, data) === 'active' ? 'controller' : 'standbyController')}</small>}
+                      {controllerRole(broker.id, data) && <small className="broker-controller"><LuCrown className="broker-controller-crown" aria-hidden />{label(controllerRole(broker.id, data) === 'active' ? 'controller' : 'standbyController')}</small>}
                     </th>
                     {metrics.map(({ key }, index) => {
                       const value = values[index];
