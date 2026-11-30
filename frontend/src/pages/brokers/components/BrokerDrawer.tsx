@@ -127,7 +127,7 @@ function BrokerHistory({ brokerId, history, range }: { brokerId: number; history
     <div className="brokers-metrics brokers-history-grid">
       {(['cpu', 'memory', 'disk', 'networkIn', 'networkOut'] as const).map(metric => {
         const points = timeline.map(point => ({ at: point.at, value: metric === 'disk' ? point.storage.percent : point[metric] }));
-        const sample = points.findLast(point => point.value !== null);
+        const sample = points.filter(point => point.value !== null).at(-1);
         const percentage = metric !== 'networkIn' && metric !== 'networkOut';
         return <div key={metric} data-metric={metric}>
           <span>{t(metric === 'networkIn' || metric === 'networkOut' ? `monitoring.${metric}` : `brokersPage.${metric}`)}</span>
