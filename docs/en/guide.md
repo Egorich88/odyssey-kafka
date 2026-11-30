@@ -27,6 +27,8 @@ If a connection fails, check the allowed server-side addresses and ports, advert
 
 ## Linux monitoring over SSH
 
-SSH is optional. Allow the intended server addresses and SSH ports in `ODYSSEY_SSH_ALLOWED_NETWORKS` and `ODYSSEY_SSH_ALLOWED_PORTS`. In the selected Kafka profile, enter the broker ID, SSH endpoint, and the verified public host key. Save to generate the Odyssey key, install its public part on Ubuntu, and select **Test connection**. Follow the [Ubuntu and Ansible instructions](../guide.md#мониторинг-linux-по-ssh) for installation and revocation.
+SSH is optional. Allow the intended server addresses and SSH ports in `ODYSSEY_SSH_ALLOWED_NETWORKS` and `ODYSSEY_SSH_ALLOWED_PORTS`. In the selected Kafka profile, enter the broker ID, SSH endpoint, and the verified public host key. Save to generate the Odyssey key.
+
+On Ubuntu, place the public key in `odyssey.pub` alongside `monitoring/install-ubuntu.sh` and `monitoring/snapshot.py`. Run `sudo bash install-ubuntu.sh odyssey.pub` and select **Test connection** in Odyssey. To revoke access, run `sudo bash install-ubuntu.sh --revoke` on the broker and remove its mapping from the profile. Use `monitoring/ansible/configure.yml` for several brokers, starting with one host.
 
 Overview and Brokers use shared backend samples. The broker drawer shows CPU, memory, disk, inbound traffic, and outbound traffic within the selected range. The history is bounded and kept in memory per profile revision. SSH filesystem totals deduplicate configured Kafka log directories. Where those totals are unavailable, the Kafka API can show usage of the fullest filesystem. A trusted version file and the configured systemd unit provide Kafka version, start time, and process uptime. JMX and Produce/Fetch latency are unavailable in this release.
