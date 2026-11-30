@@ -150,9 +150,7 @@ jobs:
           set -euo pipefail
 
           CURRENT_TAG="${GITHUB_REF_NAME}"
-          PREV_TAG="$(git tag --sort=-creatordate \
-            | grep -Fvx "$CURRENT_TAG" \
-            | head -n 1 || true)"
+          PREV_TAG="$(git describe --tags --abbrev=0 --exclude="$CURRENT_TAG" --match='v[0-9]*' "$CURRENT_TAG" 2>/dev/null || true)"
 
           if [[ -n "$PREV_TAG" ]]; then
             RANGE="${PREV_TAG}..${CURRENT_TAG}"
@@ -160,15 +158,21 @@ jobs:
             RANGE="$CURRENT_TAG"
           fi
 
-          CHANGES="$(git log "$RANGE" \
-            --pretty=format:'- %s' \
-            --no-merges || true)"
+          RELEASE_TITLE="Release $CURRENT_TAG"
+          if [[ "$CURRENT_TAG" == v4.3.8 && -s docs/release-v4.3.8.md ]]; then
+            RELEASE_TITLE="v4.3.8 — Расширенный мониторинг и улучшение интерфейса"
+            CHANGES="$(cat docs/release-v4.3.8.md)"
+          else
+            CHANGES="$(git log --format='- %s' "$RANGE" -- |
+              sed -E '/^- Merge (pull request #[0-9]+([^0-9]|$)|(remote-tracking )?branch )/d')"
+          fi
 
           if [[ -z "$CHANGES" ]]; then
             CHANGES="- Изменения не указаны"
           fi
 
           {
+            echo "title=$RELEASE_TITLE"
             echo "changes<<CHANGELOG_EOF"
             printf '%s\n' "$CHANGES"
             echo "CHANGELOG_EOF"
@@ -179,7 +183,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
-          name: Release ${{ github.ref_name }}
+          name: ${{ steps.changelog.outputs.title }}
           body: |
             ## 🚀 Release ${{ github.ref_name }}
 

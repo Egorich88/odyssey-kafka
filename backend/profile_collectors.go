@@ -5,6 +5,7 @@ import "strings"
 // Удаление/смена профиля прекращает старый polling. Уже выполняющаяся операция
 // ограничена существующими таймаутами и не публикуется под новой ревизией.
 func stopOldProfileCollectors(store *ownerStore, id string) {
+	activeMonitor.stopOld(id)
 	prefix := id + ":"
 	// Каждая карта сверяется с текущим store, а не с ревизией завершившегося PUT.
 	// Поздний cleanup старого PUT не должен остановить новый сборщик.

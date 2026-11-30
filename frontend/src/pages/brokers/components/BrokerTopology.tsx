@@ -56,7 +56,8 @@ export function BrokerTopology({ snapshot, brokers, urpByBroker, selected, onSel
         ].filter(Boolean).join(' ')}>
     <div className="topology-stage">
     <div className="brokers-topology-scroll" tabIndex={0} aria-label={t('brokersPage.topology')}>
-      <div className="topology-canvas" style={{ minWidth: Math.max(164, peers.length * 138),
+      <div className="topology-canvas" style={{ minWidth: Math.max(164, peers.length * (peers.length <= 7 ? 112 : 138)),
+        '--topology-peer-count': Math.max(1, peers.length),
         '--topology-width': Math.max(280, peers.length * 146) + 'px', height, zoom } as CSSProperties}>
         <svg className="topology-lines" viewBox={'0 0 1000 ' + height} preserveAspectRatio="none" aria-hidden>
           <defs>

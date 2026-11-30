@@ -24,3 +24,9 @@ In the Topics view, leader spread is the maximum minus the minimum leader count 
 Odyssey uses the Kafka protocol and derives throughput from observed offset changes. An unknown broker state means there is insufficient availability evidence. Disk data, Kafka version, and controller roles depend on available evidence. CPU, memory, and continuous cluster uptime may be unavailable. Missing values appear as N/A.
 
 If a connection fails, check the allowed server-side addresses and ports, advertised listeners, TLS chain, credentials, and Kafka ACLs. Settings contains language, themes, and version checks. In Docker, HTTPS settings show certificate details and local replacement or renewal commands. Upgrade using the release instructions and preserve the private volumes.
+
+## Linux monitoring over SSH
+
+SSH is optional. Allow the intended server addresses and SSH ports in `ODYSSEY_SSH_ALLOWED_NETWORKS` and `ODYSSEY_SSH_ALLOWED_PORTS`. In the selected Kafka profile, enter the broker ID, SSH endpoint, and the verified public host key. Save to generate the Odyssey key, install its public part on Ubuntu, and select **Test connection**. Follow the [Ubuntu and Ansible instructions](../guide.md#мониторинг-linux-по-ssh) for installation and revocation.
+
+Overview and Brokers use shared backend samples. The broker drawer shows CPU, memory, disk, inbound traffic, and outbound traffic within the selected range. The history is bounded and kept in memory per profile revision. SSH filesystem totals deduplicate configured Kafka log directories. Where those totals are unavailable, the Kafka API can show usage of the fullest filesystem. A trusted version file and the configured systemd unit provide Kafka version, start time, and process uptime. JMX and Produce/Fetch latency are unavailable in this release.

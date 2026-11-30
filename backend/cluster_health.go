@@ -82,21 +82,23 @@ type ISRHealth struct {
 
 // HealthBrokerInfo — компактная информация одного брокера.
 type HealthBrokerInfo struct {
-	Rack           string       `json:"rack,omitempty"`
-	ID             int32        `json:"id"`
-	Address        string       `json:"address"`
-	Online         bool         `json:"online"`
-	BrokerStatus   brokerStatus `json:"brokerStatus"`
-	Controller     bool         `json:"controller"`
-	ControllerRole string       `json:"controllerRole"`
-	ISRCount       int32        `json:"isrCount"`
-	ReplicaCount   int32        `json:"replicaCount"`
-	LeaderCount    int32        `json:"leaderCount"`
-	CPU            *float64     `json:"cpu"`
-	Memory         *float64     `json:"memory"`
-	DiskUsage      float64      `json:"diskUsage"`
-	DiskTotal      float64      `json:"diskTotal"`
-	Version        string       `json:"version"`
+	Rack           string        `json:"rack,omitempty"`
+	ID             int32         `json:"id"`
+	Address        string        `json:"address"`
+	Online         bool          `json:"online"`
+	BrokerStatus   brokerStatus  `json:"brokerStatus"`
+	Controller     bool          `json:"controller"`
+	ControllerRole string        `json:"controllerRole"`
+	ISRCount       int32         `json:"isrCount"`
+	ReplicaCount   int32         `json:"replicaCount"`
+	LeaderCount    int32         `json:"leaderCount"`
+	CPU            *float64      `json:"cpu"`
+	Memory         *float64      `json:"memory"`
+	MemoryTotal    *float64      `json:"memoryTotal"`
+	HostMetrics    *monitorPoint `json:"hostMetrics,omitempty"`
+	DiskUsage      float64       `json:"diskUsage"`
+	DiskTotal      float64       `json:"diskTotal"`
+	Version        string        `json:"version"`
 }
 
 // getDashboardHealthHandler возвращает фактическое состояние кластера.
@@ -132,8 +134,6 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 	brokers := client.Brokers()
 	clusterID, quorum := loadControllerQuorum(r.Context(), client, bootstrap, config)
 
-	kafkaVersion := getRealKafkaVersionWithLog(bootstrap)
-
 	healthBrokers := make([]HealthBrokerInfo, 0, len(brokers))
 	brokerByID := make(map[int32]int, len(brokers))
 
@@ -146,9 +146,21 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 			BrokerStatus:   brokerUnknown,
 			Controller:     quorum.role(clusterID, broker.ID()) == "active",
 			ControllerRole: quorum.role(clusterID, broker.ID()),
-			Version:        kafkaVersion,
+			Version:        "unknown",
 		}
 
+		if point := activeMonitor.latest(bootstrap, broker.ID(), time.Now()); point != nil {
+			info.HostMetrics = point
+			if point.InstalledVersion != "" {
+				info.Version = point.InstalledVersion
+			}
+			info.CPU = point.CPU
+			if point.RAMUsed != nil {
+				used, total := float64(*point.RAMUsed)/(1<<20), float64(point.RAMTotal)/(1<<20)
+				info.Memory = &used
+				info.MemoryTotal = &total
+			}
+		}
 		healthBrokers = append(healthBrokers, info)
 		brokerByID[broker.ID()] = len(healthBrokers) - 1
 	}

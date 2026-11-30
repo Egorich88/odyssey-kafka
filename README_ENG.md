@@ -47,6 +47,7 @@ Positioning Odyssey as **Kafka Monitoring & Management** immediately states that
 
 - Russian and English UI, light and dark themes, Kafka profile switching, and a permanent Sidebar documentation link.
 - Overview, Brokers, Topics, Consumer Groups, message search, and Kafka ACLs.
+- Optional [Linux monitoring over SSH](docs/en/guide.md#linux-monitoring-over-ssh) with metric history, connection diagnostics, and Kafka process information.
 - PLAINTEXT, mTLS, and SASL PLAIN or SCRAM over TLS. GSSAPI is temporarily disabled.
 - A local owner account, server sessions, encrypted profiles, and a server-side Kafka address policy.
 - A Docker HTTPS wizard with a local CA, custom PEM, or Let's Encrypt for eligible public domains.

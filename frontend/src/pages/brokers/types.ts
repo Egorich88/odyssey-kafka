@@ -2,6 +2,19 @@ import type { ControllerQuorum } from '../overview/controllerRole';
 
 export type BrokerStatus = 'online' | 'offline' | 'unknown';
 
+export interface BrokerHostMetrics {
+  hostId?: string;
+  installedVersion?: string;
+  process?: { state: string; uptime_seconds?: number; started_at?: number };
+  cpu?: number;
+  logicalCpus?: number;
+  ramUsed?: number;
+  ramTotal?: number;
+  rxBytesPerSecond?: number;
+  txBytesPerSecond?: number;
+  filesystems?: Record<string, { total_bytes: number; used_bytes: number; available_bytes: number }>;
+}
+
 export interface Broker {
   id: number;
   address: string;
@@ -11,6 +24,10 @@ export interface Broker {
   leaderCount: number;
   replicaCount: number;
   isrCount: number;
+  hostMetrics?: BrokerHostMetrics;
+  cpu?: number | null;
+  memory?: number | null;
+  memoryTotal?: number | null;
   diskUsage: number;
   diskTotal: number;
 }

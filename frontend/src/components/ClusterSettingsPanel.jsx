@@ -1,4 +1,5 @@
 import odysseyI18n from '../i18n';
+import PasswordInput from './common/PasswordInput';
 import { useTranslation as useInterfaceLanguage } from 'react-i18next';
 /*
  * Copyright 2026 Egor Khomenko (Egorich88)
@@ -188,10 +189,11 @@ export default function ClusterSettingsPanel({
               onChange={handleChange}
             />
 
-            <input
-              type="password"
+            <PasswordInput
               name="password"
-              placeholder="Password"
+              autoComplete="new-password"
+              aria-label={odysseyI18n.t('interface.clusterPassword')}
+              placeholder={odysseyI18n.t('interface.clusterPassword')}
               value={config.password || ''}
               onChange={handleChange}
             />

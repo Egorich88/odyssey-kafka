@@ -30,6 +30,8 @@ jobs:
 
     if: >
       github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
       startsWith(github.event.workflow_run.head_branch, 'v')
 
     steps:
@@ -55,8 +57,11 @@ jobs:
         env:
           REPO: ${{ github.repository }}
           TAG: ${{ github.event.workflow_run.head_branch }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
+          set -euo pipefail
+
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
 
           RELEASE_URL="https://github.com/${REPO}/releases/tag/${TAG}"
 
@@ -67,28 +72,8 @@ jobs:
           echo "Tag: ${TAG}"
           echo "URL: ${RELEASE_URL}"
 
-          PREVIOUS_TAG=$(git tag --sort=-version:refname \
-            | grep '^v' \
-            | grep -vx "${TAG}" \
-            | head -1 || true)
-
-          echo "Previous tag: ${PREVIOUS_TAG:-none}"
-
-          if [ -n "${PREVIOUS_TAG}" ]; then
-            COMMITS=$(git log \
-              --pretty=format:'- %s' \
-              "${PREVIOUS_TAG}..${TAG}")
-          else
-            COMMITS=$(git log \
-              --pretty=format:'- %s' \
-              "${TAG}")
-          fi
-
-          if [ -z "${COMMITS}" ]; then
-            COMMITS="- Изменения не указаны."
-          fi
-
-          printf '%s\n' "${COMMITS}" > /tmp/changes.txt
+          gh api "repos/${REPO}/releases/tags/${TAG}" \
+            | python3 docs/render_releases.py --notification-tag "$TAG" > /tmp/changes.txt
 
           echo "=== Changes ==="
           cat /tmp/changes.txt

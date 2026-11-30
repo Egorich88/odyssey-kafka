@@ -40,3 +40,18 @@ it('редактирует серверный профиль без возвра
   expect(save).toHaveBeenCalledWith({...profile,name:'Новое имя'});
   expect(save.mock.calls[0][0]).not.toHaveProperty('password');
 });
+
+it('маскирует введённый пароль и снова скрывает его при выходе из поля', () => {
+  const save = vi.fn();
+  const profile = { id: 'id', name: 'SASL', brokers: 'a.test:9094', authType: 'SASL', revision: 3 };
+  render(<ClusterSettingsPanel cluster={profile} onSave={save} onCancel={vi.fn()} onDelete={vi.fn()} />);
+  const field = screen.getByLabelText('Пароль Kafka') as HTMLInputElement;
+  fireEvent.change(field, { target: { value: 'synthetic-password' } });
+  expect(field.type).toBe('password');
+  fireEvent.click(screen.getByRole('button', { name: 'Показать пароль' }));
+  expect(field.type).toBe('text');
+  fireEvent.blur(screen.getByRole('button', { name: 'Скрыть пароль' }), { relatedTarget: screen.getByRole('button', { name: 'Сохранить изменения' }) });
+  expect(field.type).toBe('password');
+  expect(field.value).toBe('synthetic-password');
+  expect(save).not.toHaveBeenCalled();
+});

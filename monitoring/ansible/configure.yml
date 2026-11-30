@@ -1,0 +1,33 @@
+---
+- name: Настроить SSH-мониторинг Odyssey
+  hosts: kafka
+  serial: 2
+  any_errors_fatal: true
+  gather_facts: false
+  vars:
+    odyssey_monitor_source: "{{ playbook_dir }}/.."
+    odyssey_monitor_public_key: "{{ lookup('ansible.builtin.file', odyssey_monitor_key_file) }}"
+  roles:
+    - odyssey_monitor
+  post_tasks:
+    - name: Проверить снимок системных метрик
+      ansible.builtin.command:
+        argv:
+          - /usr/sbin/runuser
+          - -u
+          - odyssey-monitor
+          - --
+          - /usr/bin/env
+          - SSH_ORIGINAL_COMMAND=metrics.snapshot
+          - /usr/local/libexec/odyssey-metrics
+      become: true
+      register: odyssey_snapshot
+      changed_when: false
+
+    - name: Подтвердить наличие CPU, RAM и сети
+      ansible.builtin.assert:
+        that:
+          - (odyssey_snapshot.stdout | from_json).version == 1
+          - (odyssey_snapshot.stdout | from_json).metrics['metrics.cpu'].status == 'available'
+          - (odyssey_snapshot.stdout | from_json).metrics['metrics.memory'].status == 'available'
+          - (odyssey_snapshot.stdout | from_json).metrics['metrics.network'].status == 'available'

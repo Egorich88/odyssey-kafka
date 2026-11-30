@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FiLayers } from 'react-icons/fi';
-import { controllerRole } from '../../overview/controllerRole';
+import PanelInfo from '../../../components/common/PanelInfo';
+import { brokerKRaftRole } from '../../overview/controllerRole';
 import type { Broker, BrokerSnapshot, PartitionAssignment, TopicDistribution } from '../types';
-import { diskCapacity } from '../utils';
 import { BrokerPanel } from './BrokerAnalytics';
 
 export function PendingActions({ broker = false }: { broker?: boolean }) {
@@ -20,7 +20,7 @@ export function BrokerInventory({ snapshot, brokers, topics, urpByBroker, select
   snapshot: BrokerSnapshot; brokers: Broker[]; topics: TopicDistribution[]; urpByBroker: Map<number, number>;
   selected?: number; onBroker: (broker: Broker) => void; onTopic: (topic: string) => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [view, setView] = useState<'brokers' | 'topics'>('brokers');
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
@@ -30,15 +30,13 @@ export function BrokerInventory({ snapshot, brokers, topics, urpByBroker, select
   const noData = t('brokersPage.na');
   const available = Boolean(snapshot.assignments && !snapshot.assignmentsPartial);
   const countsAvailable = Boolean(snapshot.brokerCountsComplete);
-  const format = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
   const racks = [...new Set(brokers.flatMap(broker => broker.rack ? [broker.rack] : []))].sort();
   const term = query.trim().toLowerCase();
   const brokerRows = brokers.filter(broker =>
     (!status || broker.brokerStatus === status) && (!rack || broker.rack === rack) &&
     [String(broker.id), broker.address, broker.rack ?? ''].some(value => value.toLowerCase().includes(term))
   ).sort((a, b) => (sort === 'leaders' && countsAvailable ? b.leaderCount - a.leaderCount :
-      sort === 'replicas' && countsAvailable ? b.replicaCount - a.replicaCount :
-      sort === 'disk' ? (diskCapacity([b]).percent ?? -1) - (diskCapacity([a]).percent ?? -1) : 0) || a.id - b.id);
+      sort === 'replicas' && countsAvailable ? b.replicaCount - a.replicaCount : 0) || a.id - b.id);
   const topicRows = topics.filter(topic => topic.name.toLowerCase().includes(term));
   const rowCount = view === 'brokers' ? brokerRows.length : topicRows.length;
   const pageCount = Math.max(1, Math.ceil(rowCount / 40));
@@ -59,7 +57,7 @@ export function BrokerInventory({ snapshot, brokers, topics, urpByBroker, select
         </select>}
         <select aria-label={t('brokersPage.sort')} value={sort} onChange={event => { setSort(event.target.value); setPage(0); }}>
           <option value="id">ID ↑</option>
-          {['leaders', 'replicas', 'disk'].map(value => <option key={value} value={value} disabled={value === 'disk' ? !brokers.some(broker => diskCapacity([broker]).percent !== null) : !countsAvailable}>{t(`brokersPage.${value}`)} ↓</option>)}
+          {['leaders', 'replicas'].map(value => <option key={value} value={value} disabled={!countsAvailable}>{t(`brokersPage.${value}`)} ↓</option>)}
         </select>
       </>}
     </div>
@@ -67,10 +65,16 @@ export function BrokerInventory({ snapshot, brokers, topics, urpByBroker, select
     {view === 'topics' && <PendingActions />}
     <div className="brokers-table-scroll" tabIndex={0} aria-label={t('brokersPage.inventory')}>
       {view === 'brokers' ? <table>
-        <thead><tr><th scope="col">ID</th>{['address', 'status', 'controller', 'rack', 'leaders', 'replicas', 'isr', 'urp', 'cpu', 'memory', 'disk'].map(key => <th scope="col" key={key}>{t(`brokersPage.${key}`)}</th>)}</tr></thead>
+        <thead><tr>
+          <th scope="col">ID</th>
+          {['address', 'status', 'kraftRole'].map(key => <th scope="col" key={key}>{t(`brokersPage.${key}`)}</th>)}
+          <th scope="col"><div className="brokers-table-heading-with-info">{t('brokersPage.rack')}
+            <PanelInfo title={t('brokersPage.rack')} description={t('brokersPage.rackInfo')} />
+          </div></th>
+          {['leaders', 'replicas', 'isr', 'urp'].map(key => <th scope="col" key={key}>{t(`brokersPage.${key}`)}</th>)}
+        </tr></thead>
         <tbody>{brokerRows.slice(start, start + 40).map(broker => {
-          const role = controllerRole(broker.id, snapshot);
-          const disk = diskCapacity([broker]).percent;
+          const role = brokerKRaftRole(broker.id, snapshot);
           return <tr key={broker.id} className="brokers-selectable-row" data-selected={selected === broker.id} onClick={event => {
             if ((event.target as Element).closest('button')) return;
             if (window.getSelection()?.toString()) return;
@@ -79,22 +83,33 @@ export function BrokerInventory({ snapshot, brokers, topics, urpByBroker, select
           }}>
             <th scope="row"><button type="button" onClick={() => onBroker(broker)}>{t('brokersPage.brokerNumber', { id: broker.id })}</button></th>
             <td>{broker.address}</td><td><span className="brokers-status" data-status={broker.brokerStatus}>{t(`brokersPage.${broker.brokerStatus}`)}</span></td>
-            <td>{role ? t(`brokersPage.${role}`) : noData}</td><td>{broker.rack || noData}</td>
+            <td>{role ? t(`brokersPage.${role}`) : noData}</td><td>{broker.rack || '—'}</td>
             <td>{countsAvailable ? broker.leaderCount : noData}</td><td>{countsAvailable ? broker.replicaCount : noData}</td><td>{countsAvailable ? broker.isrCount : noData}</td>
-            <td>{available ? urpByBroker.get(broker.id) ?? 0 : noData}</td><td>{noData}</td><td>{noData}</td>
-            <td>{disk === null ? noData : `${format.format(disk)}%`}</td>
+            <td>{available ? urpByBroker.get(broker.id) ?? 0 : noData}</td>
           </tr>;
         })}</tbody>
       </table> : <table>
-        <thead><tr>{['topic', 'partitions', 'factor', 'leaderAllocation', 'isr', 'replication', 'balance'].map(key => <th scope="col" key={key}>{t(`brokersPage.${key}`)}</th>)}</tr></thead>
-        <tbody>{topicRows.slice(start, start + 40).map(topic => <tr key={topic.name}>
-          <th scope="row"><button type="button" onClick={() => onTopic(topic.name)}>{topic.name}</button></th>
-          <td>{topic.partitions}</td><td>{topic.factors.join(', ') || noData}</td>
-          <td>{topic.leaders.map(([id, count]) => `${t('brokersPage.brokerNumber', { id })}: ${count}`).join(' · ') || noData}</td>
-          <td>{topic.inSync} / {topic.replicas}</td>
-          <td>{!available ? noData : t('brokersPage.replicationCounts', { urp: topic.underReplicated, offline: topic.withoutLeader })}</td>
-          <td>{available && topic.withoutLeader === 0 ? topic.leaderSpread : noData}</td>
-        </tr>)}</tbody>
+        <thead><tr>
+          {['topic', 'partitions', 'factor', 'leaderAllocation', 'isr', 'replication'].map(key => <th scope="col" key={key}>{t(`brokersPage.${key}`)}</th>)}
+          <th scope="col"><div className="brokers-table-heading-with-info">{t('brokersPage.balance')}
+            <PanelInfo title={t('brokersPage.balance')} description={t('brokersPage.balanceInfo')} />
+          </div></th>
+        </tr></thead>
+        <tbody>{topicRows.slice(start, start + 40).map(topic => {
+          const balanceKnown = available && topic.withoutLeader === 0 && topic.replicas > 0;
+          const balanced = topic.leaderSpread <= 1;
+          return <tr key={topic.name}>
+            <th scope="row"><button type="button" onClick={() => onTopic(topic.name)}>{topic.name}</button></th>
+            <td>{topic.partitions}</td><td>{topic.factors.join(', ') || noData}</td>
+            <td>{topic.leaders.map(([id, count]) => `${t('brokersPage.brokerNumber', { id })}: ${count}`).join(' · ') || noData}</td>
+            <td>{topic.inSync} / {topic.replicas}</td>
+            <td>{!available ? noData : t('brokersPage.replicationCounts', { urp: topic.underReplicated, offline: topic.withoutLeader })}</td>
+            <td>{balanceKnown ? <span className="brokers-status" data-status={balanced ? 'online' : 'skewed'}
+              title={t('brokersPage.balanceSpread', { count: topic.leaderSpread })}>
+              {t(balanced ? 'brokersPage.balanced' : 'brokersPage.skewed')}
+            </span> : noData}</td>
+          </tr>;
+        })}</tbody>
       </table>}
     </div>
     {rowCount === 0 && <p className="brokers-empty">{t(view === 'topics' && !snapshot.assignments ? 'brokersPage.missing' : 'brokersPage.noResults')}</p>}
