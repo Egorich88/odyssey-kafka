@@ -8,16 +8,18 @@ export ODYSSEY_SETUP_PORT=8787 ODYSSEY_HTTPS_PORT=8443
 export ODYSSEY_PUBLIC_HOST=localhost ODYSSEY_PUBLIC_ORIGIN=https://localhost:8443
 export ODYSSEY_HTTPS_BIND=127.0.0.1
 docker compose --profile setup build
-docker compose up -d frontend-service
+docker compose up -d https-local-init
 ```
 
-Откройте http://localhost:8787/setup/. В мастере выберите автоматическую настройку и выполните показанную команду на Docker-хосте. Перед созданием Kafka-профилей задайте [политику адресов](docker-owner.md).
+Откройте http://localhost:8787/setup/. Для локальной установки Compose проверяет сертификат, который отдаёт Nginx по HTTPS, и сохраняет подтверждение. После появления статуса «HTTPS настроен» выполните команду ниже, если владелец ещё не создан. Перед созданием Kafka-профилей задайте [политику адресов](docker-owner.md).
 
 ```bash
-python3 docker/https_setup.py --project "$COMPOSE_PROJECT_NAME"
+docker compose -p "$COMPOSE_PROJECT_NAME" --profile setup run --rm owner-init
 ```
 
-Задайте пароль владельца в терминале Docker-хоста. В браузере появится шаг «Доверие сертификату». Скачайте публичный CA и сравните SHA-256 файла с выводом команды из мастера. На Windows используйте `Get-FileHash` в PowerShell. После сверки откройте сертификат и подтвердите установку для текущего пользователя в хранилище «Доверенные корневые центры сертификации». Chrome использует это хранилище для локального доверия. После установки нажмите «Повторно открыть Odyssey по HTTPS». После входа выберите «Настройки → Безопасность · HTTPS».
+Задайте пароль владельца в терминале Docker-хоста. На шаге «Доверие сертификату» скачайте публичный CA и сравните SHA-256 файла с выводом команды из мастера. На Windows используйте `Get-FileHash` в PowerShell. После сверки откройте сертификат и подтвердите установку для текущего пользователя в хранилище «Доверенные корневые центры сертификации». Chrome использует это хранилище для локального доверия. После установки нажмите «Повторно открыть Odyssey по HTTPS». После входа выберите «Настройки → Безопасность · HTTPS».
+
+Для ручного выбора сертификата localhost задайте `ODYSSEY_AUTO_LOCAL_HTTPS=false` перед запуском. Для Kubernetes и OpenShift настройте HTTPS средствами вашей установки. Frontend получает тип развёртывания через `ODYSSEY_DEPLOYMENT=kubernetes` или `ODYSSEY_DEPLOYMENT=openshift`.
 
 ```bash
 docker compose restart

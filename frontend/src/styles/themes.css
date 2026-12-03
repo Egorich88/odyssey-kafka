@@ -20,7 +20,7 @@
 /* Единый радиус основных панелей Odyssey. */
 :root { --panel-radius: 8px;}
 /* ========================= DARK ========================= */
-:root[data-theme='dark'] {
+:root[data-theme='dark'], .owner-gate {
     --bg-primary: #0b1220;
     --bg-secondary: #0f172a;
     --panel-bg: #111827;

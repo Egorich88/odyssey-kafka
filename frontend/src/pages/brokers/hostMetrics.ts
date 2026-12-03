@@ -3,6 +3,14 @@ import type { BrokerHostMetrics } from './types';
 type HostBroker = { id: number; hostMetrics?: BrokerHostMetrics };
 type DiskBroker = HostBroker & { diskUsage?: number; diskTotal?: number };
 
+export function formatDiskGB(value: number, number: Intl.NumberFormat) {
+  return number.format(value * 2 ** 30 / 1e9);
+}
+
+export function formatDiskVolume(disk: { used: number; total: number }, number: Intl.NumberFormat) {
+  return `${formatDiskGB(disk.used, number)} / ${formatDiskGB(disk.total, number)} GB`;
+}
+
 export function brokerDisk(broker: DiskBroker) {
   const storage = summarizeHostMetrics([broker]).storage;
   if (storage.percent !== null) return { ...storage, source: 'filesystemUsage' as const };

@@ -14,7 +14,7 @@ it('показывает четыре карточки на брокер тол�
     { ...base, id: 1, address: 'one:9092', hostMetrics: {
       hostId: 'one', logicalCpus: 2, cpu: 25, ramUsed: 75, ramTotal: 100,
       rxBytesPerSecond: 0, txBytesPerSecond: 0,
-      filesystems: { disk: { total_bytes: 100, used_bytes: 20, available_bytes: 80 } },
+      filesystems: { disk: { total_bytes: 100 * 2 ** 30, used_bytes: 20 * 2 ** 30, available_bytes: 80 * 2 ** 30 } },
     } },
     { ...base, id: 2, address: 'two:9092' },
   ];
@@ -25,12 +25,12 @@ it('показывает четыре карточки на брокер тол�
   fireEvent.click(screen.getByRole('button', { name: 'Expand panel' }));
   const first = screen.getByRole('region', { name: 'Broker #1' });
   const second = screen.getByRole('region', { name: 'Broker #2' });
-  expect([...first.querySelectorAll('strong')].map(cell => cell.textContent)).toEqual(['25%', '75%', '20%', '0 MiB/s']);
-  expect([...second.querySelectorAll('strong')].map(cell => cell.textContent)).toEqual(['N/A', 'N/A', '10%', 'N/A']);
+  expect([...first.querySelectorAll('strong')].map(cell => cell.textContent)).toEqual(['25%', '75%', '21.5 / 107.4 GB', '0 MiB/s']);
+  expect([...second.querySelectorAll('strong')].map(cell => cell.textContent)).toEqual(['N/A', 'N/A', '10.7 / 107.4 GB', 'N/A']);
   expect(first.querySelectorAll('.brokers-metric-sparkline')).toHaveLength(1);
   expect(second.querySelectorAll('.brokers-metric-sparkline')).toHaveLength(0);
   expect(within(second).getByText('two:9092')).toBeTruthy();
   fireEvent.keyDown(document, { key: 'Escape' });
   expect(screen.queryByRole('region', { name: 'Broker #1' })).toBeNull();
-  expect(screen.getByRole('heading', { name: 'Cluster metrics (aggregate)' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Cluster metrics' })).toBeTruthy();
 });

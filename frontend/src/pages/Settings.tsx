@@ -1,7 +1,6 @@
 import { useLanguage } from '../contexts/LanguageContext';
 import MonitoringSettings from "../security/MonitoringSettings";
 import HttpsSettings from '../security/HttpsSettings';
-import { serverMessage } from '../i18n/serverMessage';
 import odysseyI18n from '../i18n';
 /*
  * Copyright 2026 Egor Khomenko (Egorich88)
@@ -27,12 +26,11 @@ import odysseyI18n from '../i18n';
  */
 
 import { useEffect, useState } from 'react';
-import { FiArrowDown, FiDownloadCloud, FiRefreshCw, FiX, FiAlertTriangle } from 'react-icons/fi';
+import { FiCheckCircle, FiDownloadCloud, FiRefreshCw, FiAlertTriangle } from 'react-icons/fi';
 import { useTheme } from '../contexts/ThemeContext';
 import Dropdown from '../components/common/Dropdown';
 import ThemeDropdown from '../components/common/ThemeDropdown';
 import { useTranslation } from 'react-i18next';
-import OdysseyTooltip from '../components/common/OdysseyTooltip';
 import packageJson from '../../package.json';
 import '../styles/settings.css';
 
@@ -72,11 +70,32 @@ interface VersionInfo {
   releaseUrl?: string;
 }
 
-interface UpdateEvent {
-  progress: number;
-  stage: string;
-  message: string;
-  status: 'running' | 'completed' | 'error';
+function ReleaseNotes({ version }: { version: string }) {
+  const { t } = useTranslation();
+  const [lines, setLines] = useState<string[]>();
+  const base = 'https://github.com/Egorich88/odyssey-kafka/releases/tag/v';
+  useEffect(() => {
+    const request = new AbortController();
+    void fetch(`https://api.github.com/repos/Egorich88/odyssey-kafka/releases/tags/v${version}`, {
+      signal: request.signal, credentials: 'omit',
+    }).then(async response => {
+      if (!response.ok) throw new Error();
+      const release = await response.json();
+      if (release.tag_name !== `v${version}` || release.draft || release.prerelease || typeof release.body !== 'string') throw new Error();
+      const body = release.body.split(/^###\s+(?:📝\s*)?Что нового\s*$/m);
+      const notes = body.length > 1 ? body[1].split(/^#{1,3} /m)[0] : body[0];
+      setLines(notes.split(/\r?\n/).flatMap(line => {
+        const match = /^\s*[-*+]\s+(.+)$/.exec(line);
+        return match && !/^Merge (pull request #|(?:remote-tracking )?branch )/.test(match[1]) ? [match[1]] : [];
+      }).slice(0, 20));
+    }).catch(() => { if (!request.signal.aborted) setLines([]); });
+    return () => request.abort();
+  }, [version]);
+  return <div className="settings-release-notes">
+    {lines?.length ? <ul>{lines.map((line, index) => <li key={index}>{line}</li>)}</ul>
+      : <p role="status">{t(lines ? 'versionSettings.notesUnavailable' : 'interface.checking')}</p>}
+    <a target="_blank" rel="noopener noreferrer" href={base + version}>{t('versionSettings.releaseNotes', { version })}</a>
+  </div>;
 }
 
 export default function Settings() {
@@ -85,11 +104,10 @@ export default function Settings() {
   const { i18n } = useTranslation();
   const [versionInfo, setVersionInfo] = useState<VersionInfo | null>(null);
   const [checking, setChecking] = useState(false);
-  const [confirmUpdate, setConfirmUpdate] = useState(false);
-  const [updating, setUpdating] = useState(false);
-  const [updateEvents, setUpdateEvents] = useState<UpdateEvent[]>([]);
-  const [updateError, setUpdateError] = useState('');
-
+  const [notesOpen, setNotesOpen] = useState(false);
+  const isCurrent = Boolean(versionInfo?.checked && !versionInfo.updateAvailable
+    && versionInfo.currentVersion === packageJson.version && versionInfo.latestVersion === packageJson.version);
+  const showNotes = isCurrent && /^\d+\.\d+\.\d+$/.test(packageJson.version);
   const currentThemeObj = THEMES_LIST.find((item) => item.id === theme) || THEMES_LIST[0];
   const currentLanguageObj = LANGUAGES.find((item) => item.id === i18n.language) || LANGUAGES[0];
 
@@ -102,14 +120,12 @@ export default function Settings() {
 
   const checkVersion = async () => {
     setChecking(true);
-    setUpdateError('');
     try {
       const response = await fetch('/api/version/check', { cache: 'no-store' });
       const result = await response.json();
-      setVersionInfo(result);
-      if (!response.ok) setUpdateError(result.message || odysseyI18n.t('interface.couldNotCheckTheVersion'));
+      setVersionInfo(response.ok ? result : null);
     } catch {
-      setUpdateError(odysseyI18n.t('interface.couldNotReachTheUpdateServer'));
+      setVersionInfo(null);
     } finally {
       setChecking(false);
     }
@@ -118,42 +134,6 @@ export default function Settings() {
   useEffect(() => {
     void checkVersion();
   }, []);
-
-  const startUpdate = async () => {
-    setConfirmUpdate(false);
-    setUpdating(true);
-    setUpdateError('');
-    setUpdateEvents([]);
-    try {
-      const response = await fetch('/api/version/update', { method: 'POST' });
-      const result = await response.json();
-      if (!response.ok) {
-        throw new Error(result.error || odysseyI18n.t('interface.couldNotStartTheUpdate'));
-      }
-      const source = new EventSource(result.eventsUrl || '/api/version/update/events');
-      source.onmessage = (event) => {
-        const updateEvent = JSON.parse(event.data) as UpdateEvent;
-        setUpdateEvents((previous) => [...previous, updateEvent]);
-        if (updateEvent.status === 'completed' || updateEvent.status === 'error') {
-          source.close();
-          setUpdating(false);
-          if (updateEvent.status === 'error') setUpdateError(updateEvent.message);
-          if (updateEvent.status === 'completed') void checkVersion();
-        }
-      };
-      source.onerror = () => {
-        source.close();
-        setUpdating(false);
-        setUpdateError(odysseyI18n.t('interface.lostConnectionToTheUpdateStreamCheckThe'));
-      };
-    } catch (error) {
-      setUpdating(false);
-      setUpdateError(error instanceof Error ? error.message : odysseyI18n.t('interface.updateFailedToStart'));
-    }
-  };
-
-  const latestEvent = updateEvents[updateEvents.length - 1];
-  const progress = latestEvent?.progress ?? 0;
 
   return (
     <div className="settings-page">
@@ -186,72 +166,38 @@ export default function Settings() {
         <HttpsSettings />
         <MonitoringSettings />
         <div className="settings-block version-settings-block">
-          <h3 className="settings-version-heading">{odysseyI18n.t('versionSettings.title')}
-            <span>{versionInfo?.currentVersion || packageJson.version}</span>
-          </h3>
+          <div className="settings-block-info">
+            <h3>{odysseyI18n.t('interface.versionUpdates')}</h3>
+            <p>{odysseyI18n.t('versionSettings.interfaceVersion', { version: packageJson.version })}
+              {versionInfo?.currentVersion && versionInfo.currentVersion !== packageJson.version &&
+                <> · {odysseyI18n.t('versionSettings.serverVersion', { version: versionInfo.currentVersion })}</>}
+            </p>
+            {!checking && versionInfo?.checked && versionInfo.updateAvailable &&
+              <p>{odysseyI18n.t('versionSettings.manualInstall')}</p>}
+          </div>
           <div className="version-update-actions">
-            {!checking && versionInfo && <span className="settings-version-status" role="status">
-              {versionInfo.checked
-                ? versionInfo.updateAvailable
-                  ? odysseyI18n.t('versionSettings.available', { version: versionInfo.latestVersion })
-                  : odysseyI18n.t('interface.upToDate2')
-                : odysseyI18n.t('interface.couldNotCheckTheVersion')}
-            </span>}
-            {versionInfo?.checked && versionInfo.latestVersion && /^\d+\.\d+\.\d+$/.test(versionInfo.latestVersion) && (
-              <a className="settings-action-button" target="_blank" rel="noopener noreferrer"
-                href={`https://github.com/Egorich88/odyssey-kafka/releases/tag/v${versionInfo.latestVersion}`}
-                data-tooltip-id="settings-whats-new" data-tooltip-content={odysseyI18n.t('versionSettings.releaseNotes', { version: versionInfo.latestVersion })}>
-                {odysseyI18n.t('versionSettings.whatsNew')}
-              </a>
-            )}
-            <OdysseyTooltip id="settings-whats-new" place="top" />
-            <button type="button" className="settings-action-button" onClick={() => void checkVersion()} disabled={checking || updating}>
+            <div className="settings-version-status" data-current={!checking && isCurrent} role="status">
+              {checking ? null
+                : !versionInfo?.checked ? <FiAlertTriangle aria-hidden />
+                : versionInfo.updateAvailable ? <FiDownloadCloud aria-hidden /> : isCurrent ? <FiCheckCircle aria-hidden /> : <FiAlertTriangle aria-hidden />}
+              <strong>{checking ? odysseyI18n.t('interface.checkingVersion')
+                : !versionInfo?.checked ? odysseyI18n.t('interface.versionNotChecked')
+                : versionInfo.updateAvailable ? odysseyI18n.t('versionSettings.available', { version: versionInfo.latestVersion })
+                : odysseyI18n.t(isCurrent ? 'interface.upToDate2' : 'versionSettings.versionUnconfirmed')}</strong>
+            </div>
+            <button type="button" className="dropdown-selected settings-version-check" onClick={() => void checkVersion()} disabled={checking}>
               <FiRefreshCw aria-hidden className={checking ? 'is-spinning' : ''} />
-              {checking ? odysseyI18n.t('interface.checking') : odysseyI18n.t('versionSettings.check')}
+              <span>{checking ? odysseyI18n.t('interface.checking') : odysseyI18n.t('versionSettings.check')}</span>
             </button>
-            {versionInfo?.checked && versionInfo.updateAvailable && (
-              <button type="button" className="settings-action-button primary" onClick={() => setConfirmUpdate(true)} disabled={updating}>
-                <FiDownloadCloud aria-hidden />{odysseyI18n.t('versionSettings.install')}
-              </button>
-            )}
           </div>
+          {showNotes && <details className="settings-version-notes" onToggle={event => {
+            if (event.currentTarget.open) setNotesOpen(true);
+          }}>
+            <summary>{odysseyI18n.t('versionSettings.whatsNew')}</summary>
+            {notesOpen && <ReleaseNotes version={packageJson.version} />}
+          </details>}
         </div>
-        {updateError && <div className="version-update-error"><FiAlertTriangle />{serverMessage(updateError)}</div>}
       </div>
-
-      {confirmUpdate && (
-        <div className="update-modal-backdrop" role="presentation">
-          <div className="update-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="update-confirm-title">
-            <button type="button" className="update-modal-close" onClick={() => setConfirmUpdate(false)} aria-label={odysseyI18n.t('interface.close')}><FiX /></button>
-            <FiDownloadCloud className="update-modal-icon" />
-            <h2 id="update-confirm-title">{odysseyI18n.t('interface.startUpdate')}</h2>
-            <p>{odysseyI18n.t('interface.odysseyWillStartTheServerUpdateTheInterface')}</p>
-            <div className="update-modal-actions">
-              <button type="button" className="settings-action-button" onClick={() => setConfirmUpdate(false)}>{odysseyI18n.t('interface.cancel')}</button>
-              <button type="button" className="settings-action-button primary" onClick={() => void startUpdate()}>{odysseyI18n.t('interface.startUpdate2')}</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {updating && (
-        <div className="update-progress-backdrop" role="dialog" aria-modal="true" aria-label={odysseyI18n.t('interface.updateProgress')}>
-          <div className="update-progress-panel">
-            <div className="update-progress-brand"><img src="/logo.svg" alt="Odyssey" /><FiArrowDown className="update-progress-arrow" /></div>
-            <h2>{odysseyI18n.t('interface.odysseyUpdate')}</h2>
-            <p>{odysseyI18n.t('interface.keepThisPageOpenWhileTheUpdateRuns')}</p>
-            <div className="update-progress-track"><span style={{ width: `${progress}%` }} /></div>
-            <div className="update-progress-summary"><strong>{progress}%</strong><span>{serverMessage(latestEvent?.stage || '') || odysseyI18n.t('interface.preparation')}</span></div>
-            <div className="update-progress-log">
-              {updateEvents.map((event, index) => (
-                <div className={`update-log-line ${event.status}`} key={`${index}-${event.progress}`}>
-                  <span>{event.progress}%</span><span>{serverMessage(event.message)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

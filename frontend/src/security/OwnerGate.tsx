@@ -54,14 +54,15 @@ export default function OwnerGate({ children }: { children: ReactNode }) {
     {error && <span role="alert">{t('owner.error')}</span>}
   </div><div className="owner-workspace">{children}</div></div>;
   return <main className="owner-gate"><form className="owner-gate__form" onSubmit={login}>
+    <div className="owner-gate__brand"><img src="/logo.svg" width={48} height={48} alt="" /><span>ODYSSEY</span></div>
     <h1>{t('owner.title')}</h1>
     {checking ? <p role="status">{t('owner.checking')}</p> : <>
-      <p>{t('owner.localSetup')}</p>
+      <p className="owner-gate__hint">{t('owner.localSetup')}</p>
       <label htmlFor="owner-password">{t('owner.password')}</label>
       <input id="owner-password" type="password" autoComplete="current-password" value={password}
         onChange={event => setPassword(event.target.value)} required maxLength={1024} disabled={busy} />
       <button className="primary-btn" type="submit" disabled={busy}>{t(busy ? 'owner.signingIn' : 'owner.signIn')}</button>
-      {error && <p role="alert">{t('owner.error')}</p>}
+      {error && <p className="owner-gate__error" role="alert">{t('owner.error')}</p>}
     </>}
   </form></main>;
 }

@@ -127,6 +127,10 @@ services:
     environment:
       ODYSSEY_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-odyssey}
       ODYSSEY_PUBLIC_ORIGIN: ${ODYSSEY_PUBLIC_ORIGIN:-https://localhost:8443}
+      ODYSSEY_HTTPS_PORT: ${ODYSSEY_HTTPS_PORT:-8443}
+      ODYSSEY_PUBLIC_HOST: ${ODYSSEY_PUBLIC_HOST:-localhost}
+      ODYSSEY_AUTO_LOCAL_HTTPS: ${ODYSSEY_AUTO_LOCAL_HTTPS:-true}
+      ODYSSEY_HTTPS_BIND: ${ODYSSEY_HTTPS_BIND:-127.0.0.1}
     ports:
       - "127.0.0.1:${ODYSSEY_SETUP_PORT:-8787}:8081"
       - "${ODYSSEY_HTTPS_BIND:-127.0.0.1}:${ODYSSEY_HTTPS_PORT:-8443}:8443"
@@ -138,6 +142,31 @@ services:
     volumes:
       - frontend-tls:/run/tls:ro
       - https-status:/run/https-status:ro
+    networks: [kafka-net]
+
+  https-local-init:
+    build:
+      context: ./docker
+      dockerfile: Dockerfile.tls-init
+    entrypoint: [/usr/local/bin/https-local-init]
+    restart: "no"
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
+    environment:
+      ODYSSEY_AUTO_LOCAL_HTTPS: ${ODYSSEY_AUTO_LOCAL_HTTPS:-true}
+      ODYSSEY_PUBLIC_HOST: ${ODYSSEY_PUBLIC_HOST:-localhost}
+      ODYSSEY_PUBLIC_ORIGIN: ${ODYSSEY_PUBLIC_ORIGIN:-https://localhost:8443}
+      ODYSSEY_HTTPS_PORT: ${ODYSSEY_HTTPS_PORT:-8443}
+      ODYSSEY_HTTPS_BIND: ${ODYSSEY_HTTPS_BIND:-127.0.0.1}
+    depends_on:
+      frontend-service:
+        condition: service_started
+    volumes:
+      - frontend-tls:/state/frontend:ro
+      - https-status:/state/public
     networks: [kafka-net]
 
   # Не запускается вместе с Odyssey автоматически и не затрагивает внешний Kafka.

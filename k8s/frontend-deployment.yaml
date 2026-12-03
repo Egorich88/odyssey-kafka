@@ -29,5 +29,8 @@ spec:
       containers:
         - name: nginx
           image: egorich27/kafka-control-frontend:latest   # замени на свой registry
+          env:
+            - name: ODYSSEY_DEPLOYMENT
+              value: kubernetes
           ports:
             - containerPort: 80
