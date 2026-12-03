@@ -5,6 +5,7 @@ import PanelInfo from '../../../components/common/PanelInfo';
 import { brokerKRaftRole } from '../../overview/controllerRole';
 import type { Broker, BrokerSnapshot, PartitionAssignment, TopicDistribution } from '../types';
 import { BrokerPanel } from './BrokerAnalytics';
+import { brokerDisk } from '../hostMetrics';
 
 export function PendingActions({ broker = false }: { broker?: boolean }) {
   const { t } = useTranslation();
@@ -20,7 +21,7 @@ export function BrokerInventory({ snapshot, brokers, topics, urpByBroker, select
   snapshot: BrokerSnapshot; brokers: Broker[]; topics: TopicDistribution[]; urpByBroker: Map<number, number>;
   selected?: number; onBroker: (broker: Broker) => void; onTopic: (topic: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [view, setView] = useState<'brokers' | 'topics'>('brokers');
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
@@ -28,6 +29,8 @@ export function BrokerInventory({ snapshot, brokers, topics, urpByBroker, select
   const [sort, setSort] = useState('id');
   const [page, setPage] = useState(0);
   const noData = t('brokersPage.na');
+  const number = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
+  const percent = (value?: number | null) => value != null && Number.isFinite(value) ? number.format(value) + '%' : noData;
   const available = Boolean(snapshot.assignments && !snapshot.assignmentsPartial);
   const countsAvailable = Boolean(snapshot.brokerCountsComplete);
   const racks = [...new Set(brokers.flatMap(broker => broker.rack ? [broker.rack] : []))].sort();
@@ -42,8 +45,8 @@ export function BrokerInventory({ snapshot, brokers, topics, urpByBroker, select
   const pageCount = Math.max(1, Math.ceil(rowCount / 40));
   const index = Math.min(page, pageCount - 1);
   const start = index * 40;
-  return <BrokerPanel title={t('brokersPage.inventory')} description={t('brokersPage.inventoryInfo')} icon={<FiLayers aria-hidden />}>
-    <div className="brokers-toolbar">
+  return <BrokerPanel title={t('brokersPage.inventory')} description={t('brokersPage.inventoryInfo')} icon={<FiLayers aria-hidden />}
+    controls={<div className="brokers-toolbar brokers-heading-controls">
       {(['brokers', 'topics'] as const).map(mode => <button type="button" key={mode} aria-pressed={view === mode} onClick={() => { setView(mode); setPage(0); }}>{t(`brokersPage.${mode}`)}</button>)}
       <input type="search" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} placeholder={t('brokersPage.search')} aria-label={t('brokersPage.search')} />
       {view === 'brokers' && <>
@@ -60,14 +63,15 @@ export function BrokerInventory({ snapshot, brokers, topics, urpByBroker, select
           {['leaders', 'replicas'].map(value => <option key={value} value={value} disabled={!countsAvailable}>{t(`brokersPage.${value}`)} ↓</option>)}
         </select>
       </>}
-    </div>
+    </div>}>
+    <div className="brokers-inventory-body">
     {snapshot.assignmentsPartial && <p className="brokers-empty" role="status">{t('brokersPage.partial')}</p>}
     {view === 'topics' && <PendingActions />}
     <div className="brokers-table-scroll" tabIndex={0} aria-label={t('brokersPage.inventory')}>
       {view === 'brokers' ? <table>
         <thead><tr>
           <th scope="col">ID</th>
-          {['address', 'status', 'kraftRole'].map(key => <th scope="col" key={key}>{t(`brokersPage.${key}`)}</th>)}
+          {['address', 'status', 'kraftRole', 'cpu', 'memory', 'disk'].map(key => <th scope="col" key={key}>{t(`brokersPage.${key}`)}</th>)}
           <th scope="col"><div className="brokers-table-heading-with-info">{t('brokersPage.rack')}
             <PanelInfo title={t('brokersPage.rack')} description={t('brokersPage.rackInfo')} />
           </div></th>
@@ -75,6 +79,9 @@ export function BrokerInventory({ snapshot, brokers, topics, urpByBroker, select
         </tr></thead>
         <tbody>{brokerRows.slice(start, start + 40).map(broker => {
           const role = brokerKRaftRole(broker.id, snapshot);
+          const disk = brokerDisk(broker);
+          const memory = broker.memory != null && broker.memoryTotal && broker.memoryTotal > 0
+            ? 100 * broker.memory / broker.memoryTotal : null;
           return <tr key={broker.id} className="brokers-selectable-row" data-selected={selected === broker.id} onClick={event => {
             if ((event.target as Element).closest('button')) return;
             if (window.getSelection()?.toString()) return;
@@ -83,7 +90,10 @@ export function BrokerInventory({ snapshot, brokers, topics, urpByBroker, select
           }}>
             <th scope="row"><button type="button" onClick={() => onBroker(broker)}>{t('brokersPage.brokerNumber', { id: broker.id })}</button></th>
             <td>{broker.address}</td><td><span className="brokers-status" data-status={broker.brokerStatus}>{t(`brokersPage.${broker.brokerStatus}`)}</span></td>
-            <td>{role ? t(`brokersPage.${role}`) : noData}</td><td>{broker.rack || '—'}</td>
+            <td>{role ? t(`brokersPage.${role}`) : noData}</td>
+            <td>{percent(broker.cpu)}</td><td>{percent(memory)}</td>
+            <td title={disk ? t('monitoring.' + disk.source) : undefined}>{percent(disk?.percent)}</td>
+            <td>{broker.rack || '—'}</td>
             <td>{countsAvailable ? broker.leaderCount : noData}</td><td>{countsAvailable ? broker.replicaCount : noData}</td><td>{countsAvailable ? broker.isrCount : noData}</td>
             <td>{available ? urpByBroker.get(broker.id) ?? 0 : noData}</td>
           </tr>;
@@ -118,6 +128,7 @@ export function BrokerInventory({ snapshot, brokers, topics, urpByBroker, select
       <span>{index + 1} / {pageCount}</span>
       <button type="button" disabled={index + 1 === pageCount} onClick={() => setPage(index + 1)}>{t('brokersPage.next')}</button>
     </div>}
+    </div>
   </BrokerPanel>;
 }
 

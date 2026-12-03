@@ -12,7 +12,7 @@ export function BrokerTopology({ snapshot, brokers, urpByBroker, selected, onSel
 }) {
   const { t } = useTranslation();
   const shimmerId = useId();
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(1.1);
   const [groupRack, setGroupRack] = useState(false);
   const [hovered, setHovered] = useState<number>();
   const [focused, setFocused] = useState<number>();
@@ -107,9 +107,9 @@ export function BrokerTopology({ snapshot, brokers, urpByBroker, selected, onSel
       </div>
     </div>
     <div className="topology-zoom">
-      <button type="button" aria-label={t('brokersPage.zoomIn')} disabled={zoom >= 2} onClick={() => setZoom(zoom + .25)}><FiPlus /></button>
-      <button type="button" aria-label={t('brokersPage.zoomOut')} disabled={zoom <= .75} onClick={() => setZoom(zoom - .25)}><FiMinus /></button>
-      <button type="button" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
+      <button type="button" aria-label={t('brokersPage.zoomIn')} disabled={zoom >= 2} onClick={() => setZoom(Math.min(2, zoom + .25))}><FiPlus /></button>
+      <button type="button" aria-label={t('brokersPage.zoomOut')} disabled={zoom <= .75} onClick={() => setZoom(Math.max(.75, zoom - .25))}><FiMinus /></button>
+      <button type="button" onClick={() => setZoom(1.1)}>{Math.round(zoom * 100)}%</button>
     </div>
     </div>
     <div className="topology-legend">

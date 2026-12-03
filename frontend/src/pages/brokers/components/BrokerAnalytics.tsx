@@ -6,18 +6,20 @@ import PanelInfo from '../../../components/common/PanelInfo';
 import { controllerRole } from '../../overview/controllerRole';
 import PanelFullscreenButton from '../../overview/components/PanelFullscreenButton';
 import type { Broker, BrokerSnapshot } from '../types';
-import { summarizeHostMetrics } from '../hostMetrics';
+import { brokerDisk, summarizeHostMetrics } from '../hostMetrics';
 import { monitorTimeline, type MonitorHistory } from '../monitorHistory';
 import type { TimeRange } from '../../../components/page-header/types';
 import { diskCapacity } from '../utils';
 
-export function BrokerPanel({ title, icon, description, children, expandable = true, onFullscreenChange }: {
+export function BrokerPanel({ title, icon, description, children, controls, expandable = true, onFullscreenChange }: {
   title: string; icon: ReactNode; description: string; children: ReactNode; expandable?: boolean;
+  controls?: ReactNode;
   onFullscreenChange?: (open: boolean) => void;
 }) {
   return <section className="dashboard-panel brokers-page-panel">
     <div className="panel-header">
       <div className="panel-title-with-info"><h2>{icon}{title}</h2><PanelInfo title={title} description={description} /></div>
+      {controls}
       {expandable && <PanelFullscreenButton onFullscreenChange={onFullscreenChange} />}
     </div>
     {children}
@@ -32,28 +34,37 @@ export function BrokerSummary({ snapshot, brokers }: { snapshot: BrokerSnapshot;
   const active = quorumLeader !== undefined && controllerRole(quorumLeader, snapshot) === 'active' ? quorumLeader : null;
   const activeBroker = brokers.find(broker => broker.id === active);
   const disk = summarizeHostMetrics(brokers).storage;
+  const peakDisk = disk.percent === null ? brokers.reduce<ReturnType<typeof brokerDisk>>((peak, broker) => {
+    const candidate = brokerDisk(broker);
+    return candidate && (!peak || candidate.percent > peak.percent) ? candidate : peak;
+  }, null) : null;
+  const storage = disk.percent === null ? peakDisk : disk;
+  const storagePercent = storage?.percent ?? null;
   const stats = [
     ['available', brokers.length ? `${snapshot.onlineBrokers ?? noData} / ${snapshot.brokerCount ?? brokers.length}` : noData],
     ['active', active === null ? noData : `${t('brokersPage.brokerNumber', { id: active })}${activeBroker ? '' : ` · ${t('brokersPage.controllerOnly')}`}`],
     ['leaders', snapshot.brokerCountsComplete ? snapshot.leaders ?? noData : noData],
     ['replicas', snapshot.brokerCountsComplete ? snapshot.replicasTotal ?? noData : noData],
     ['urp', snapshot.assignments && !snapshot.assignmentsPartial ? snapshot.underReplicated ?? noData : noData],
-    ['storage', disk.percent === null ? noData : `${number.format(disk.used)} / ${number.format(disk.total)} GiB`],
+    ['storage', storage ? `${number.format(storage.used)} / ${number.format(storage.total)} GiB` : noData],
   ] as const;
   return <dl className="brokers-summary dashboard-panel">
     {stats.map(([label, value]) => <div key={label} data-stat={label}>
-      <dt>{t(`brokersPage.${label}`)}</dt><dd data-warning={label === 'urp' && typeof value === 'number' && value > 0}>
+      <dt title={label === 'storage' && disk.percent === null ? t('brokersPage.storageUnavailable') : undefined}>
+        {t(`brokersPage.${label}`)}
+      </dt><dd data-warning={label === 'urp' && typeof value === 'number' && value > 0}>
         {label === 'active' && active !== null && <LuCrown className="broker-controller-crown" aria-hidden />}
         {label === 'active' && activeBroker?.address ? <>
           <small className="broker-controller-number">{value}</small>
           <span className="broker-controller-address" title={activeBroker.address}>{activeBroker.address}</span>
         </> : value}
       </dd>
-      {label === 'storage' && disk.percent !== null && <div className="brokers-storage-meter"
-        title={t('monitoring.filesystemUsage') + ' · ' + t('monitoring.diskAvailable', { size: number.format(disk.available) })}>
-        <progress max={100} value={disk.percent} aria-label={t('brokersPage.storage')} />
-        <span>{number.format(disk.percent)}%</span>
+      {label === 'storage' && storagePercent !== null && <div className="brokers-storage-meter"
+        title={peakDisk ? t('monitoring.peakDisk') : t('monitoring.filesystemUsage') + ' · ' + t('monitoring.diskAvailable', { size: number.format(disk.available) })}>
+        <progress max={100} value={storagePercent} aria-label={t(peakDisk ? 'brokersPage.peakStorage' : 'brokersPage.storage')} />
+        <span>{number.format(storagePercent)}%</span>
       </div>}
+      {label === 'storage' && peakDisk && <small>{t('brokersPage.peakStorage')}</small>}
       {label === 'storage' && disk.covered > 0 && disk.covered < brokers.length && <small>{t('brokersPage.coverage', { covered: disk.covered, total: brokers.length })}</small>}
     </div>)}
   </dl>;
@@ -71,8 +82,8 @@ export function BrokerDistribution({ brokers, available, selected, onSelect }: {
   const rows = available ? [...brokers].sort((a, b) =>
     (sort === 'id' ? 0 : b[partitionSortKeys[sort]] - a[partitionSortKeys[sort]]) || a.id - b.id) : [];
   const maximum = rows.reduce((max, broker) => Math.max(max, broker.leaderCount, broker.replicaCount), 0);
-  return <BrokerPanel title={t('brokersPage.distribution')} description={t('brokersPage.distributionInfo')} icon={<FiBarChart2 aria-hidden />}>
-    {rows.length > 0 && <div className="brokers-toolbar brokers-distribution-toolbar">
+  return <BrokerPanel title={t('brokersPage.distribution')} description={t('brokersPage.distributionInfo')} icon={<FiBarChart2 aria-hidden />}
+    controls={rows.length > 0 && <div className="brokers-toolbar brokers-heading-controls">
       <div className="brokers-distribution-legend">
         {partitionSeries.map(([name]) => <span key={name} data-series={name}>{t(`brokersPage.${name}`)}</span>)}
       </div>
@@ -82,7 +93,7 @@ export function BrokerDistribution({ brokers, available, selected, onSelect }: {
         <option value="id">ID ↑</option>
         {partitionSeries.map(([name]) => <option key={name} value={name}>{t(`brokersPage.${name}`)} ↓</option>)}
       </select>
-    </div>}
+    </div>}>
     <div className="brokers-chart-scroll">
       {rows.length > 0 ? <ul className="brokers-distribution-list" style={{ minWidth: rows.length * Math.max(60, number.format(maximum).length * 16) }}
         aria-label={t('brokersPage.distribution')}>

@@ -259,7 +259,33 @@
 .brokers-page-panel:has(.brokers-chart-scroll) { display: flex; flex-direction: column; }
 .brokers-chart-scroll { display: flex; flex: 1 1 auto; min-height: 0; }
 .brokers-chart-scroll:has(.brokers-distribution-list) { min-block-size: 190px; }
-.brokers-distribution-toolbar { justify-content: space-between; margin: 6px 0 4px; }
+.brokers-page-panel .brokers-heading-controls {
+    flex-wrap: nowrap;
+    min-width: 0;
+    margin: 0 8px 0 auto;
+    padding: 4px;
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: thin;
+}
+.brokers-heading-controls > * { flex: 0 0 auto; }
+.brokers-heading-controls input[type="search"] { flex: 0 0 8rem; width: 8rem; }
+.brokers-heading-controls .brokers-distribution-legend { flex-wrap: nowrap; }
+.brokers-page-panel:has(> .brokers-inventory-body) > .panel-header .brokers-heading-controls {
+    /* Резервируем место для горизонтальной прокрутки в обеих вкладках. */
+    box-sizing: border-box;
+    block-size: 3.25rem;
+}
+.brokers-page-panel:not(.is-panel-fullscreen) > .brokers-inventory-body {
+    /* Высота вмещает заголовок и семь строк с отступами и границами. */
+    block-size: 24rem;
+    overflow: auto;
+}
+.brokers-inventory-body .brokers-table-scroll { padding-block-start: 4px; }
+@media (width <= 760px) {
+    .brokers-page-panel .panel-header:has(.brokers-heading-controls) { flex-wrap: wrap; }
+    .brokers-page-panel .brokers-heading-controls { order: 1; flex: 1 0 100%; margin: 0; }
+}
 .brokers-distribution-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--text-secondary); font-size: .78rem; }
 .brokers-distribution-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .brokers-distribution-legend span::before { content: ''; width: 10px; height: 5px; border-radius: 3px; background: var(--series-color); }

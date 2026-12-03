@@ -111,14 +111,6 @@
 }
 .https-settings-instructions code { display: block; margin-top: 6px; overflow-wrap: anywhere; }
 /* Панель проверки и запуска обновления версии. */
-.version-update-controls { display: flex; flex-direction: column; align-items: stretch; gap: 12px; width: 100%; min-width: 0; }
-.version-check-result { display: flex; align-items: flex-start; gap: 12px; padding: 13px 14px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--panel-bg); color: var(--text-secondary); }
-.version-check-result > svg { flex: 0 0 auto; margin-top: 2px; font-size: 19px; }
-.version-check-result strong, .version-check-result span { display: block; }
-.version-check-result strong { color: var(--text-primary); font-size: 14px; }
-.version-check-result span { margin-top: 4px; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.version-check-result.is-update > svg { color: #f59e0b; }
-.version-check-result.is-current > svg { color: #22c55e; }
 .version-update-actions, .update-modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .settings-action-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 0 13px; border: 1px solid var(--border-color); border-radius: 9px; background: var(--dropdown-bg); color: var(--text-primary); font: inherit; font-size: 13px; cursor: pointer; transition: border-color .18s ease, background .18s ease, opacity .18s ease; }
 .settings-action-button:hover:not(:disabled) { border-color: var(--accent-hover); }
@@ -126,8 +118,11 @@
 .settings-action-button.primary { background: var(--accent-hover); border-color: var(--accent-hover); color: #07131b; font-weight: 650; }
 .settings-action-button svg { font-size: 15px; }
 .version-update-error { display: flex; align-items: flex-start; gap: 9px; margin-top: 22px; padding: 12px 14px; border: 1px solid rgba(239,68,68,.35); border-radius: 10px; color: var(--danger-color, #ef4444); font-size: 13px; line-height: 1.5; }
-.version-settings-block { align-items: start; }
-.version-settings-block .settings-block-info p { max-width: 560px; line-height: 1.5; }
+.version-settings-block { grid-template-columns: auto minmax(0, 1fr); }
+.settings-version-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 0; font-size: 18px; }
+.settings-version-heading span, .settings-version-status { color: var(--text-secondary); font-size: 13px; font-weight: 400; }
+.version-update-actions { align-items: center; }
+.version-update-actions a { text-decoration: none; }
 .is-spinning { animation: updateSpin .9s linear infinite; }
 @keyframes updateSpin { to { transform: rotate(360deg); } }
 .update-modal-backdrop, .update-progress-backdrop { position: fixed; z-index: 10000; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(3, 8, 15, .48); backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px); }

@@ -1,4 +1,12 @@
 {
+  "versionSettings": {
+    "title": "Version",
+    "available": "{{version}} available",
+    "check": "Check for updates",
+    "install": "Update",
+    "whatsNew": "What's new",
+    "releaseNotes": "Open release notes for v{{version}}"
+  },
   "monitoring": {
     "check": "Test connection",
     "checking": "Testing connection…",
@@ -57,6 +65,8 @@
     "replicas": "Replicas",
     "urp": "Under-replicated",
     "storage": "Storage",
+    "peakStorage": "Fullest disk",
+    "storageUnavailable": "Total capacity requires filesystem data for Kafka log directories over SSH.",
     "coverage": "Data from {{covered}} of {{total}} brokers",
     "topology": "Cluster topology",
     "rootLinks": "Active controller’s broker links",
