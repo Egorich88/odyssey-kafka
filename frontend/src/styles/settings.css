@@ -118,9 +118,17 @@
 .settings-action-button.primary { background: var(--accent-hover); border-color: var(--accent-hover); color: #07131b; font-weight: 650; }
 .settings-action-button svg { font-size: 15px; }
 .version-update-error { display: flex; align-items: flex-start; gap: 9px; margin-top: 22px; padding: 12px 14px; border: 1px solid rgba(239,68,68,.35); border-radius: 10px; color: var(--danger-color, #ef4444); font-size: 13px; line-height: 1.5; }
-.version-settings-block { grid-template-columns: auto minmax(0, 1fr); }
-.settings-version-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 0; font-size: 18px; }
-.settings-version-heading span, .settings-version-status { color: var(--text-secondary); font-size: 13px; font-weight: 400; }
+.settings-version-status { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 13px; }
+.version-update-actions .settings-version-check { flex: 0 1 220px; width: min(100%, 220px); justify-content: center; gap: 8px; font-size: 15px; }
+.settings-version-check:disabled { opacity: .55; cursor: wait; }
+.settings-version-status svg { flex: 0 0 auto; color: var(--text-secondary); }
+.settings-version-status[data-current="true"], .settings-version-status[data-current="true"] svg { color: var(--success-color); }
+.settings-version-notes { grid-column: 1 / -1; justify-self: end; width: min(100%, 440px); }
+.settings-version-notes summary { cursor: pointer; color: var(--text-primary); font-size: 13px; padding: 8px 0; }
+.settings-release-notes { padding: 12px; border: 1px solid var(--border-color); border-radius: var(--panel-radius); background: var(--panel-bg); font-size: 13px; }
+.settings-release-notes ul { margin-block: 0 10px; padding-inline-start: 18px; }
+.settings-release-notes li + li { margin-block-start: 6px; }
+.settings-release-notes a { color: var(--text-primary); text-decoration: underline; }
 .version-update-actions { align-items: center; }
 .version-update-actions a { text-decoration: none; }
 .is-spinning { animation: updateSpin .9s linear infinite; }
@@ -167,7 +175,6 @@
     list-style: none;
 }
 .monitoring-settings-summary::-webkit-details-marker { display: none; }
-.monitoring-settings-icon { color: var(--accent-color); flex: none; font-size: 20px; }
 .monitoring-settings-heading { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .monitoring-settings-heading strong { font-size: 18px; }
 .monitoring-settings-heading small { color: var(--text-secondary); font-size: 13px; }

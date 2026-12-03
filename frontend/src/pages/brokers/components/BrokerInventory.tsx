@@ -5,7 +5,7 @@ import PanelInfo from '../../../components/common/PanelInfo';
 import { brokerKRaftRole } from '../../overview/controllerRole';
 import type { Broker, BrokerSnapshot, PartitionAssignment, TopicDistribution } from '../types';
 import { BrokerPanel } from './BrokerAnalytics';
-import { brokerDisk } from '../hostMetrics';
+import { brokerDisk, formatDiskVolume } from '../hostMetrics';
 
 export function PendingActions({ broker = false }: { broker?: boolean }) {
   const { t } = useTranslation();
@@ -92,7 +92,9 @@ export function BrokerInventory({ snapshot, brokers, topics, urpByBroker, select
             <td>{broker.address}</td><td><span className="brokers-status" data-status={broker.brokerStatus}>{t(`brokersPage.${broker.brokerStatus}`)}</span></td>
             <td>{role ? t(`brokersPage.${role}`) : noData}</td>
             <td>{percent(broker.cpu)}</td><td>{percent(memory)}</td>
-            <td title={disk ? t('monitoring.' + disk.source) : undefined}>{percent(disk?.percent)}</td>
+            <td title={disk ? t('monitoring.' + disk.source) : undefined}>
+              {disk ? formatDiskVolume(disk, number) : noData}
+            </td>
             <td>{broker.rack || '—'}</td>
             <td>{countsAvailable ? broker.leaderCount : noData}</td><td>{countsAvailable ? broker.replicaCount : noData}</td><td>{countsAvailable ? broker.isrCount : noData}</td>
             <td>{available ? urpByBroker.get(broker.id) ?? 0 : noData}</td>

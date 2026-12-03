@@ -18,6 +18,44 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class InitTests(unittest.TestCase):
+    def test_local_https_auto_activation_preserves_existing_receipt(self):
+        self.run_init()
+        public = self.root / "public"
+        public.mkdir()
+        receipt = public / "active.json"
+        env = dict(self.env, ODYSSEY_TLS_STATE=str(self.root), ODYSSEY_HTTPS_PORT="19443",
+                   ODYSSEY_PUBLIC_ORIGIN="https://localhost:19443", ODYSSEY_HTTPS_BIND="127.0.0.1",
+                   ODYSSEY_AUTO_LOCAL_HTTPS="true")
+        command = ["sh", str(ROOT / "docker/https-local-init.sh")]
+        for overrides in ({"ODYSSEY_AUTO_LOCAL_HTTPS": "false"}, {"ODYSSEY_HTTPS_BIND": "0.0.0.0"},
+                          {"ODYSSEY_PUBLIC_ORIGIN": "https://example.test"}):
+            subprocess.run(command, env={**env, **overrides}, check=True, timeout=5)
+            self.assertFalse(receipt.exists())
+
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(self.frontend / "server.crt", self.frontend / "server.key")
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            listener.settimeout(10)
+            env["ODYSSEY_TLS_PEER"] = f"127.0.0.1:{listener.getsockname()[1]}"
+
+            def serve():
+                with listener.accept()[0] as conn, context.wrap_socket(conn, server_side=True) as peer:
+                    peer.recv(1)
+                    peer.unwrap().close()
+
+            server = threading.Thread(target=serve, daemon=True)
+            server.start()
+            subprocess.run(command, env=env, check=True, timeout=15, capture_output=True)
+            server.join(timeout=5)
+
+        saved = receipt.read_bytes()
+        self.assertEqual(json.loads(saved)["type"], "local")
+        self.assertEqual(json.loads(saved)["origin"], env["ODYSSEY_PUBLIC_ORIGIN"])
+        subprocess.run(command, env=env, check=True, timeout=5)
+        self.assertEqual(receipt.read_bytes(), saved)
+
     def test_https_activation_requires_served_candidate(self):
         self.run_init()
         public = self.root / "public"

@@ -74,6 +74,8 @@ jobs:
 
           gh api "repos/${REPO}/releases/tags/${TAG}" \
             | python3 docs/render_releases.py --notification-tag "$TAG" > /tmp/changes.txt
+          python3 -c 'from html import escape; import sys; sys.stdout.write(escape(sys.stdin.read()))' \
+            < /tmp/changes.txt > /tmp/changes-telegram.txt
 
           echo "=== Changes ==="
           cat /tmp/changes.txt
@@ -342,7 +344,7 @@ jobs:
 
             {
               echo "📝 <b>Что нового:</b>"
-              cat /tmp/changes.txt
+              cat /tmp/changes-telegram.txt
               echo
               echo "🔗 <a href=\"${RELEASE_URL}\">Смотреть на GitHub</a>"
             } > /tmp/telegram-message.txt
@@ -372,7 +374,7 @@ jobs:
               echo "🚀 <b>Новый релиз: ${TAG}</b>"
               echo
               echo "📝 <b>Что нового:</b>"
-              cat /tmp/changes.txt
+              cat /tmp/changes-telegram.txt
               echo
               echo "🔗 <a href=\"${RELEASE_URL}\">Смотреть на GitHub</a>"
             } > /tmp/telegram-message.txt

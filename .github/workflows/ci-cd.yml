@@ -162,6 +162,9 @@ jobs:
           if [[ "$CURRENT_TAG" == v4.3.8 && -s docs/release-v4.3.8.md ]]; then
             RELEASE_TITLE="v4.3.8 — Расширенный мониторинг и улучшение интерфейса"
             CHANGES="$(cat docs/release-v4.3.8.md)"
+          elif [[ "$CURRENT_TAG" == v4.3.9 && -s docs/release-v4.3.9.md ]]; then
+            RELEASE_TITLE="v4.3.9 — Интерфейс безопасности и настроек Odyssey"
+            CHANGES="$(cat docs/release-v4.3.9.md)"
           else
             CHANGES="$(git log --format='- %s' "$RANGE" -- |
               sed -E '/^- Merge (pull request #[0-9]+([^0-9]|$)|(remote-tracking )?branch )/d')"

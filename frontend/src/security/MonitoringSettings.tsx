@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FiChevronDown, FiPlus, FiRefreshCw, FiSave, FiTerminal, FiTrash2 } from 'react-icons/fi';
+import { FiChevronDown, FiPlus, FiRefreshCw, FiSave, FiTrash2 } from 'react-icons/fi';
 import { useCluster, type KafkaCluster } from '../contexts/ClusterContext';
 import { ownerFetch } from '../security/ownerSession';
 
@@ -100,7 +100,6 @@ function ProfileMonitoring({ profile }: { profile: KafkaCluster }) {
 
   return <details className="settings-block monitoring-settings">
     <summary className="monitoring-settings-summary">
-      <FiTerminal className="monitoring-settings-icon" aria-hidden />
       <span className="monitoring-settings-heading">
         <strong>{t('monitoring.title')}</strong>
         <small>{profile.name}</small>

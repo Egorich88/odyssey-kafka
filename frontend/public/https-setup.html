@@ -2,27 +2,208 @@
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><title>Odyssey · HTTPS</title>
 <style>
-:root{color-scheme:light dark;font:16px/1.5 system-ui,sans-serif;--accent:#65b8e9}body{min-height:100svh;display:grid;place-items:center;margin:0;background:Canvas;color:CanvasText}main{box-sizing:border-box;width:min(42rem,100%);padding:clamp(1rem,5vw,3rem)}header,fieldset{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}header{justify-content:space-between;color:var(--accent);font-weight:650}h1{line-height:1.2}fieldset{border:0;padding:0;margin:1.5rem 0}input{accent-color:var(--accent)}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:color-mix(in srgb,CanvasText 7%,Canvas);padding:1rem;border-radius:.5rem}button,select{font:inherit;padding:.35rem .65rem}a{color:LinkText}
-</style><main><header>Odyssey<select id="lang" aria-label="Language"><option value="ru">Русский</option><option value="en">English</option></select></header>
-<h1 id="title"></h1><p id="intro"></p><fieldset><label><input type="radio" name="mode" checked value="auto"><span id="auto"></span></label><label><input type="radio" name="mode" value="custom"><span id="custom"></span></label></fieldset>
-<p id="help"></p><pre id="command"></pre><p role="status" id="status"></p>
+@font-face {
+  font-family: OdysseyDisplay;
+  /* Мастер использует фирменный шрифт и при открытии HTML с диска. */
+  src: url("data:font/woff2;base64,d09GMgABAAAAAANUAAoAAAAABlQAAAMIAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAWAqEJIM8ATYCJAMcCxAABCAFg3IHMBsrBVGUDEoU4CMhN9H60iZLTDFcXCjxvitduifpgQMCE+tt1htRn7AMgtEbABRguiBWhHXSugtQBVgR8bzsem0jCBOgzLPjA/n//83XxhafQIGGOqlzj7cAoywck9viAYZPNLL5P9kHlP88a2M1j4LoYDYHZwSyfqIdTCisR/DSzwBAFL2j/ucBcsNDIEQ5ngBAAqCREAAapQqAkxWBEkUkqaMnQJSqFnQe/6/mSi5BAOxQBSQzECzA3Y+fhkdWQHk3tA+R/zJyqGA2zsObzRaHy+RsNLmoC5o1FyNOUyAR5Gp5qp12svbpaoWKNIVRFMXBuLQ6DanqdDvrpO2yPJ9xKIoCcoYs22knyTEOgnFxU7RMFMoiX8VslXWiZkVxaJpDLpMJO1IDzTM84IwrghqXMktQaMiQq2g3yyGW80ihqNbOOqeXqFrmMAO0Gxn54E5CBjA040a+L/e+iP1hPWEwvnyQX4Jv328fpItfC/pEkb/qxWXYe7VdHOXb9wnzhQfYJhVKIh+Bp+v8xHBxS7goFk72Yjf2SXyhBJXnsLddEEVh5YJwfVyX2nkffrUO40AQHsO3delp0W7sE0Zvijb8KgAXzh27v3Kz/cL9wc2rLjxYvHclNfRr7+ZxEvbuvmoNvH88v/rymB7OPbWJ2CuIhbexFeMijK3cbv/ECLzu/vxwyaY/hSMrcTVu67Bwhj8s09/qKsIYDwQkAgAAIAAIDDR7s9lT9NWKyLcAvP4necsIHyBv3QNAIox0dpv2A/x9EiIhaakBADRW3uk1Gr+B1XL1+TsQAIt0JAAAAsdO+yB/kQfURYKFRyTFYUUKp0A0calBm7GakNDYAIkwB0SC2y6RNNVxkZLmrWgSsthds5SVIXUsNIzOha+8nK/FfLF7+ISI8vJSbZwAqbiaKqSNhqjoXEAMqx4ZGfnngKTDQgZDp4WiVOllGDGg1UK1OnWba0CrMaJuw8b0atcjT55UysKuVNwmlSBNht+uKFKrOo0x4mFDouYxZHX+BxCSa1n1tA+vSA4vAAAA") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+:root {
+  color-scheme: dark;
+  font: 16px/1.5 system-ui, sans-serif;
+  --surface: #121b2a;
+  --background: #0b111c;
+  --text: #eaf3ff;
+  --muted: #b5c5d8;
+  --border: #304057;
+  --accent: #80ccff;
+}
+body { box-sizing: border-box; min-height: 100svh; display: grid; place-items: center; margin: 0; padding: 16px; background: radial-gradient(ellipse at top, color-mix(in srgb, var(--accent) 12%, var(--background)), var(--background) 60%); color: var(--text); }
+main { box-sizing: border-box; width: min(42rem, 100%); padding: clamp(20px, 5vw, 36px); border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+header, fieldset { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+header { justify-content: space-between; font-weight: 650; }
+.brand, .setup-preferences { display: inline-flex; gap: .65rem; align-items: center; flex-wrap: wrap; }
+.brand svg { width: 44px; height: 44px; }
+.brand-name { font: 600 clamp(1.05rem, 3.5vw, 1.4rem)/1 OdysseyDisplay, "Century Gothic", "Segoe UI", sans-serif; letter-spacing: 1.6px; white-space: nowrap; }
+h1, h2 { line-height: 1.2; }
+h1 { font-size: clamp(1.45rem, 5vw, 1.75rem); margin-block: 1.1rem .5rem; }
+h2 { font-size: 1.15rem; }
+p, li { color: var(--muted); font-size: .9375rem; }
+fieldset { border: 0; padding: 0; margin: 1rem 0; min-width: 0; }
+fieldset[hidden] { display: none; }
+fieldset label { display: flex; align-items: center; gap: .5rem; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: 9px; cursor: pointer; font-size: .9375rem; }
+fieldset label:has(input:checked) { border-color: var(--accent); }
+input { accent-color: var(--accent); }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--background); padding: .75rem; border: 1px solid var(--border); border-radius: 8px; }
+pre:empty { display: none; }
+.command-box:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px 10px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); }
+.command-box pre { margin: 0; padding: 6px 4px; border: 0; font-size: .875rem; }
+#copy-command { white-space: nowrap; font-size: .875rem; }
+#command-state, #copy-result { grid-column: 1 / -1; margin: 0; padding-inline: 4px; color: var(--muted); font-size: .8125rem; }
+#copy-result:empty { display: none; }
+#intro:empty, #help:empty, #status:empty, #next:empty { display: none; }
+@media (width <= 520px) {
+  .command-box:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+  #copy-command { justify-self: start; }
+}
+button, select { font: inherit; padding: .4rem .7rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); cursor: pointer; }
+button:hover { border-color: var(--accent); }
+@supports (appearance: base-select) {
+  .setup-preferences select, .setup-preferences select::picker(select) { appearance: base-select; }
+  .setup-preferences select { gap: .55rem; min-inline-size: 7rem; }
+  .setup-preferences select:hover, .setup-preferences select:open { border-color: var(--accent); }
+  .setup-preferences select::picker-icon { color: var(--muted); }
+  .setup-preferences select::picker(select) { margin-block-start: 5px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); box-shadow: 0 8px 24px #0003; }
+  .setup-preferences option { padding: .4rem .65rem; border-radius: 7px; }
+  .setup-preferences option:is(:hover, :focus-visible, :checked) { background: color-mix(in srgb, var(--accent) 15%, var(--surface)); }
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+a { color: var(--accent); }
+#trust, #owner-step { border-top: 1px solid var(--border); margin-block: 1rem; }
+#trust li + li { margin-block-start: .5rem; }
+#status { margin-block: .85rem 0; color: var(--muted); font-size: .875rem; }
+#status[data-ready="true"] { color: var(--accent); font-weight: 650; }
+#go:not([hidden]) { display: inline-flex; padding: .5rem .85rem; border: 1px solid var(--accent); border-radius: 8px; text-decoration: none; font-weight: 600; }
+</style><main><header><span class="brand"><svg aria-hidden="true" focusable="false" id="_Слой_1" data-name="Слой 1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 265 302.56">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: url(#_Безымянный_градиент_2);
+      }
+    </style>
+    <linearGradient id="_Безымянный_градиент_2" data-name="Безымянный градиент 2" x1="0" y1="151.28" x2="265" y2="151.28" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7b5cff"/>
+      <stop offset=".5" stop-color="#00c2ff"/>
+      <stop offset="1" stop-color="#00e676"/>
+    </linearGradient>
+  </defs>
+  <path class="cls-1" d="M241.08,183.93l.16-66.77c13.49-2.25,23.76-13.98,23.76-28.1,0-15.74-12.76-28.5-28.5-28.5-8.56,0-16.23,3.77-21.44,9.74l-56.51-33.36c.83-2.67,1.27-5.5,1.27-8.44,0-15.74-12.76-28.5-28.5-28.5s-28.5,12.76-28.5,28.5c0,3.08.49,6.05,1.39,8.83l-54.72,32.46c-5.21-5.68-12.68-9.23-20.99-9.23-15.74,0-28.5,12.76-28.5,28.5,0,13.35,9.18,24.56,21.57,27.64l-.17,67.76c-12.31,3.15-21.4,14.31-21.4,27.6,0,15.74,12.76,28.5,28.5,28.5,7.8,0,14.86-3.13,20-8.21l55.86,32.98c-.88,2.75-1.36,5.69-1.36,8.73,0,15.74,12.76,28.5,28.5,28.5s28.5-12.76,28.5-28.5c0-3.25-.54-6.37-1.55-9.28l56.82-33.72c5.21,5.83,12.79,9.5,21.23,9.5,15.74,0,28.5-12.76,28.5-28.5,0-14.18-10.36-25.94-23.92-28.13ZM221.99,85.23c.83-3.13,2.64-5.86,5.08-7.84,2.58-2.08,5.86-3.33,9.43-3.33,8.28,0,15,6.71,15,15,0,6.61-4.28,12.22-10.22,14.22-1.5.51-3.11.78-4.78.78-1.83,0-3.58-.33-5.21-.93-5.71-2.12-9.79-7.62-9.79-14.07,0-1.32.17-2.61.49-3.83ZM154.65,44.87l55.52,33.27c-1.4,3.36-2.17,7.05-2.17,10.92s.73,7.34,2.05,10.62l-23.78,13.74-49.21-28.67v-28.33c7.24-1.48,13.49-5.71,17.59-11.55ZM171.32,128.91l-.11,45-40,22.59-39.89-22.41.11-45,40-22.59,39.89,22.41ZM131.32,13.5c8.28,0,15,6.72,15,15,0,.4-.02.8-.05,1.19-.24,3.09-1.42,5.92-3.26,8.2-2.75,3.42-6.96,5.61-11.69,5.61s-8.73-2.08-11.48-5.35c-1.87-2.22-3.11-5-3.43-8.05-.06-.52-.09-1.06-.09-1.6,0-8.28,6.72-15,15-15ZM108.2,45.16c4.23,5.88,10.66,10.07,18.08,11.39v28l-48.63,28.48h-.01l-22.77-13.15c1.37-3.34,2.13-6.99,2.13-10.82,0-4.12-.88-8.04-2.46-11.58l53.66-32.32ZM13.5,89.06c0-8.29,6.72-15,15-15,3.32,0,6.4,1.08,8.88,2.91,2.54,1.87,4.46,4.51,5.42,7.58.46,1.42.7,2.94.7,4.51,0,7.22-5.11,13.26-11.92,14.69-.99.2-2.02.31-3.08.31-2.49,0-4.84-.61-6.9-1.68-4.81-2.5-8.1-7.53-8.1-13.32ZM42.33,217.89c-1.27,2.99-3.48,5.49-6.27,7.12-2.22,1.3-4.8,2.05-7.56,2.05-8.28,0-15-6.72-15-15,0-5.7,3.18-10.66,7.86-13.2,2.12-1.15,4.56-1.8,7.14-1.8.98,0,1.93.09,2.85.27,6.92,1.33,12.15,7.42,12.15,14.73,0,2.07-.42,4.04-1.17,5.83ZM31.39,183.71l.16-66.31c6.8-.72,12.88-3.84,17.38-8.49l22.55,13.02-.15,59.6-21.06,12.15c-4.64-5.5-11.33-9.21-18.88-9.97ZM108.34,257.46l-54.38-32.6c1.95-3.85,3.04-8.2,3.04-12.8,0-3.14-.51-6.16-1.45-8.98l22.09-12.76h.01l48.5,28.27v27.48c-7.31,1.38-13.64,5.56-17.81,11.39ZM131.5,289.06c-8.28,0-15-6.72-15-15,0-.51.03-1.02.08-1.51.3-3.07,1.53-5.87,3.41-8.11,2.75-3.29,6.89-5.38,11.51-5.38s8.43,1.93,11.17,4.99c1.94,2.16,3.26,4.89,3.68,7.9.1.69.15,1.39.15,2.11,0,8.28-6.72,15-15,15ZM154.34,257.02c-4.16-5.57-10.32-9.57-17.41-10.94v-27.97l48.96-28.67,23.57,13.61c-.95,2.83-1.46,5.86-1.46,9.01,0,3.99.82,7.79,2.3,11.24l-55.96,33.72ZM214.75,193.66l-23.58-13.62.13-57.07h0s24.61-14.22,24.61-14.22c4.04,4.23,9.36,7.22,15.35,8.32l-.17,67.01c-6.51,1.25-12.23,4.71-16.34,9.58ZM236.5,227.06c-3.46,0-6.65-1.17-9.18-3.14-2.49-1.93-4.35-4.61-5.23-7.71-.39-1.32-.59-2.71-.59-4.15,0-6.37,3.97-11.81,9.56-13.98,1.69-.66,3.52-1.02,5.44-1.02,1.58,0,3.11.25,4.54.7,6.06,1.92,10.46,7.59,10.46,14.3,0,8.28-6.72,15-15,15Z"/>
+</svg><span class="brand-name">ODYSSEY</span></span><span class="setup-preferences"><select id="lang" aria-label="Language"><option value="ru">Русский</option><option value="en">English</option></select></span></header>
+<h1 id="title"></h1><p id="intro"></p><fieldset id="modes"><label><input type="radio" name="mode" checked value="auto"><span id="auto"></span></label><label><input type="radio" name="mode" value="custom"><span id="custom"></span></label></fieldset>
+<p id="help"></p>
+<div id="setup-command"><div id="command-box" class="command-box" hidden>
+  <pre id="command"></pre>
+  <button hidden id="copy-command" type="button"></button>
+  <p id="command-state" hidden></p>
+  <span id="copy-result" role="status"></span>
+</div></div>
+<p role="status" id="status"></p>
+<p id="next"></p>
 <section id="trust" hidden aria-labelledby="trust-title">
   <h2 id="trust-title"></h2><p id="trust-intro"></p>
   <a id="download" href="/setup/odyssey-local-ca.crt" download></a>
   <pre id="fingerprint"></pre>
   <ul><li id="windows"></li><li id="linux"></li><li id="macos"></li></ul>
 </section>
+<section id="owner-step" hidden aria-labelledby="owner-title">
+  <h2 id="owner-title"></h2>
+  <p id="owner-help"></p>
+</section>
 <a hidden id="go"></a></main>
 <script>
 const words={
-ru:['Настройка HTTPS','Выберите сертификат для этой установки Odyssey.','Автоматическая настройка','Свой сертификат','На сервере Docker выполните команду из каталога проекта. Для localhost используется локальный CA, для публичного домена — Let’s Encrypt и HTTP-01.','Укажите локальные файлы PEM: полную цепочку и соответствующий приватный ключ. Для частного CA добавьте --ca /path/to/root.pem.','После проверки сертификата команда предложит создать владельца. Для локального CA сначала добавьте его публичный сертификат в доверенные.','HTTPS настроен','Перейти в Odyssey'],
-en:['Set up HTTPS','Choose a certificate for this Odyssey installation.','Automatic setup','Use my certificate','Run the command on the Docker host from the project directory. Localhost uses a local CA. Public domains use Let’s Encrypt with HTTP-01.','Supply local PEM files: the full certificate chain and matching private key. For a private CA add --ca /path/to/root.pem.','After verifying the certificate, the command prompts you to create the owner. For a local CA, trust its public certificate first.','HTTPS is ready','Open Odyssey']};
+ru:['Настройка HTTPS','Выберите способ настройки HTTPS для этой установки Odyssey.','Автоматическая настройка','Свой сертификат','При установке через Docker Compose выполните команду из каталога проекта. Для localhost мастер использует локальный CA. Для публичного домена доступен выпуск через Let’s Encrypt с проверкой HTTP-01. В Kubernetes и OpenShift настраивайте HTTPS по инструкции вашего развёртывания.','Укажите локальные файлы PEM: полную цепочку и соответствующий приватный ключ. Для частного CA добавьте --ca /path/to/root.pem.','После проверки сертификата команда предложит создать владельца. Для локального CA сначала добавьте его публичный сертификат в доверенные.','HTTPS настроен','Перейти в Odyssey'],
+en:['Set up HTTPS','Choose how to configure HTTPS for this Odyssey installation.','Automatic setup','Use my certificate','For Docker Compose installations, run the command from the project directory. The wizard uses a local CA for localhost. For public domains, it can request a certificate from Let’s Encrypt using HTTP-01 validation. For Kubernetes and OpenShift, follow your deployment HTTPS instructions.','Supply local PEM files: the full certificate chain and matching private key. For a private CA add --ca /path/to/root.pem.','After verifying the certificate, the command prompts you to create the owner. For a local CA, trust its public certificate first.','HTTPS is ready','Open Odyssey']};
 const trustWords={
 ru:['Доверие сертификату','Скачайте публичный CA и перед установкой сравните SHA-256 файла с выводом этой команды на Docker-хосте. Окончательное решение о доверии принимает браузер.','Скачать публичный CA','Windows: в PowerShell выполните Get-FileHash для скачанного файла. После сверки откройте файл, выберите «Установить сертификат» → «Текущий пользователь» → «Доверенные корневые центры сертификации» и подтвердите установку.','Linux: сравните отпечаток через sha256sum, затем импортируйте CA в хранилище доверия вашего браузера или дистрибутива.','macOS: сравните отпечаток через shasum -a 256, затем импортируйте CA через «Связку ключей» и подтвердите доверие для SSL.','Повторно открыть Odyssey по HTTPS'],
 en:['Trust the certificate','Download the public CA and compare the file’s SHA-256 hash with the output of this command on the Docker host before installing it. Your browser determines whether to trust the certificate.','Download public CA','Windows: run Get-FileHash on the downloaded file in PowerShell. After verifying the hash, open the file, choose Install Certificate → Current User → Trusted Root Certification Authorities, and confirm.','Linux: verify the hash with sha256sum, then import the CA into your browser or distribution trust store.','macOS: verify the hash with shasum -a 256, then import the CA in Keychain Access and explicitly trust it for SSL.','Reopen Odyssey over HTTPS']};
 const el=id=>document.getElementById(id);let project='',ready=null,localCA=false;
+let contextChecked=false,deployment='',autoLocal=false,polls=0;
+const setupLabels={
+  ru:{loading:'Определяем тип установки…',unknown:'Откройте мастер по адресу вашей установки Odyssey.',compose:'Docker Compose',kubernetes:'В Kubernetes настройте HTTPS в конфигурации Ingress или Gateway.',openshift:'В OpenShift настройте HTTPS в конфигурации Route.',preparing:'Проверяем локальный HTTPS…',manual:'Выполните команду из каталога проекта.',custom:'Укажите пути к цепочке сертификатов и приватному ключу на хосте.',owner:'Если владелец ещё не создан, выполните команду в терминале и задайте пароль.'},
+  en:{loading:'Checking the deployment type…',unknown:'Open the wizard at your Odyssey installation address.',compose:'Docker Compose',kubernetes:'Configure HTTPS in your Kubernetes Ingress or Gateway.',openshift:'Configure HTTPS in your OpenShift Route.',preparing:'Verifying local HTTPS…',manual:'Run the command from the project directory.',custom:'Supply the certificate chain and private key paths on the host.',owner:'If you have not created an owner yet, run the command in your terminal and set a password.'}
+};
+const deploymentSteps={
+  ru:{
+    local:'Откройте терминал на машине, где запущен Docker. Перейдите в папку с docker-compose.yml и выполните команду ниже.',
+    next:'Дождитесь надписи «HTTPS настроен». Затем скачайте публичный CA и выполните инструкции по доверию сертификату. После этого откройте Odyssey по HTTPS.',
+    kubernetes:'Укажите домен и сертификат TLS в Ingress или Gateway. Когда контроллер применит конфигурацию, откройте Odyssey по HTTPS на этом домене.',
+    openshift:'Настройте TLS в Route для сервиса Odyssey. Когда маршрут станет доступен, откройте его HTTPS-адрес.',
+    customPreview:'Для своего сертификата откройте мастер запущенной установки. Там появится команда с именем проекта.'
+  },
+  en:{
+    local:'Open a terminal on the machine running Docker. Go to the directory containing docker-compose.yml and run the command below.',
+    next:'Wait for “HTTPS is ready”. Download the public CA and follow the certificate trust instructions, then open Odyssey over HTTPS.',
+    kubernetes:'Configure the hostname and TLS certificate in your Ingress or Gateway. Once the controller applies the configuration, open Odyssey over HTTPS at that hostname.',
+    openshift:'Configure TLS on the Route for the Odyssey service. Once the route is available, open its HTTPS address.',
+    customPreview:'For a custom certificate, open the wizard on a running installation to get the command with its project name.'
+  }
+};
+const copyWords={ru:['Язык','Копировать команду','Команда скопирована','Команда выделена. Скопируйте её вручную.'],en:['Language','Copy command','Command copied','Command selected. Copy it manually.']};
+function renderCopy(){
+  const labels=copyWords[el('lang').value];
+  el('lang').setAttribute('aria-label',labels[0]);
+  el('copy-command').textContent=labels[1];
+  el('copy-command').hidden=!el('command').textContent;
+  el('copy-result').textContent='';
+}
+el('copy-command').onclick=async()=>{
+  const command=el('command');
+  const labels=copyWords[el('lang').value];
+  try{
+    await navigator.clipboard.writeText(command.textContent);
+    el('copy-result').textContent=labels[2];
+  }catch{
+    const selection=window.getSelection();
+    if(!selection)return;
+    const range=document.createRange();
+    range.selectNodeContents(command);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    el('copy-result').textContent=labels[3];
+  }
+};
 try{el('lang').value=localStorage.getItem('ksc_language')==='en'?'en':'ru'}catch{}
-function render(){const l=el('lang').value,w=words[l],custom=document.querySelector('input:checked').value==='custom';document.documentElement.lang=l;['title','intro','auto','custom'].forEach((id,i)=>el(id).textContent=w[i]);el('help').textContent=w[custom?5:4];el('command').textContent=project?'python3 docker/https_setup.py --project '+project+(custom?' --mode custom --cert /path/to/fullchain.pem --key /path/to/key.pem':''):'';el('status').textContent=w[ready?7:6];el('go').textContent=w[8]}
+function render(){
+  const l=el('lang').value,w=words[l],labels=setupLabels[l];
+  const steps=deploymentSteps[l];
+  const compose=deployment==='compose'&&project;
+  const custom=document.querySelector('input:checked').value==='custom';
+  const ownerStep=Boolean(ready&&compose);
+  document.documentElement.lang=l;
+  ['title','intro','auto','custom'].forEach((id,i)=>el(id).textContent=w[i]);
+  const preview=!deployment&&contextChecked;
+  el('modes').hidden=!(compose||preview)||Boolean(ready);
+  el('owner-step').hidden=!ownerStep;
+  el('owner-title').textContent=l==='ru'?'Создание владельца':'Owner setup';
+  el('owner-help').textContent=labels.owner;
+  const commandBox=el('command-box');
+  const commandParent=el(ownerStep?'owner-step':'setup-command');
+  if(commandBox.parentElement!==commandParent) commandParent.append(commandBox);
+  el('intro').textContent=compose?labels.compose:labels[deployment]||w[1];
+  el('next').textContent=ready?'':steps[deployment]||((preview&&!custom)||(compose&&autoLocal&&!custom)?steps.next:'');
+  let command='',help='',status='';
+  el('command-state').hidden=!preview||Boolean(ready);
+  el('command-state').textContent=l==='ru'
+    ? 'Выполните из каталога установки Odyssey. Compose сам использует имя проекта из конфигурации.'
+    : 'Run this from the Odyssey installation directory. Compose uses the project name from its configuration.';
+  if(ready){
+    status=w[7];
+    if(compose){
+      command='docker compose -p '+project+' --profile setup run --rm owner-init';
+    }
+  }else if(compose){
+    if(autoLocal&&!custom&&polls<12) status=labels.preparing;
+    else {
+      help=custom?labels.custom:labels.manual;
+      command='python3 docker/https_setup.py --project '+project+(custom?' --mode custom --cert /path/to/fullchain.pem --key /path/to/key.pem':'');
+    }
+  }else if(preview){
+    help=custom?steps.customPreview:steps.local;
+    command=custom?'':'docker compose up -d https-local-init';
+  }else if(!deployment){
+    status=labels.loading;
+  }
+  el('help').textContent=help;
+  el('command').textContent=command;
+  el('command-box').hidden=!command;
+  el('status').textContent=status;
+  el('status').dataset.ready=String(Boolean(ready));
+  el('go').textContent=w[8];
+  renderCopy();
+  renderTrust();
+}
 el('lang').onchange=()=>{try{localStorage.setItem('ksc_language',el('lang').value)}catch{}render()};document.querySelectorAll('input').forEach(i=>i.onchange=render);
 function renderTrust(){
   const labels=trustWords[el('lang').value];
@@ -30,16 +211,23 @@ function renderTrust(){
   el('fingerprint').textContent=project?'docker compose -p '+project+' exec -T frontend-service sha256sum /run/tls/ca.crt':'';
   if(localCA) el('go').textContent=labels[6];
 }
-el('lang').addEventListener('change',renderTrust);
 async function poll(){
-  try {
-    if(!project){
+  if(!deployment){
+    try {
       const context=await fetch('/setup/context.json',{cache:'no-store'});
       if(context.ok){
         const data=await context.json();
-        if(typeof data.project==='string'&&/^[a-z0-9][a-z0-9_-]*$/.test(data.project))project=data.project;
+        if(typeof data.project==='string'&&/^[a-z0-9][a-z0-9_-]*$/.test(data.project)){
+          deployment='compose';
+          project=data.project;
+          autoLocal=data.autoLocal===true;
+        }else if(['kubernetes','openshift'].includes(data.deployment))deployment=data.deployment;
       }
-    }
+    }catch{}
+    contextChecked=true;
+    render();
+  }
+  try {
     const response=await fetch('/setup/status.json',{cache:'no-store'});
     if(response.ok){
       const data=await response.json();
@@ -51,12 +239,12 @@ async function poll(){
         el('go').hidden=false;
         el('trust').hidden=!localCA;
         render();
-        renderTrust();
         if(!localCA&&data.type==='letsencrypt')location.replace(origin.href);
         return;
       }
     }
   }catch{}
+  polls++;
   render();
   setTimeout(poll,2500);
 }

@@ -1,10 +1,13 @@
 {
   "versionSettings": {
-    "title": "Version",
+    "interfaceVersion": "Interface version {{version}}",
+    "serverVersion": "Server version {{version}}",
     "available": "{{version}} available",
     "check": "Check for updates",
-    "install": "Update",
+    "manualInstall": "Install the new version using your Odyssey deployment method.",
     "whatsNew": "What's new",
+    "versionUnconfirmed": "Build status unconfirmed",
+    "notesUnavailable": "Could not load the changes. Release notes are available on GitHub.",
     "releaseNotes": "Open release notes for v{{version}}"
   },
   "monitoring": {
@@ -24,12 +27,13 @@
     "networkIn": "Network in",
     "networkOut": "Network out",
     "diskAvailable": "Available on the filesystems: {{size}} GiB",
+    "diskAvailableGB": "Available on the filesystems: {{size}} GB",
     "unsaved": "Unsaved",
     "uptimeMinutes": "{{count}} min",
     "peakDisk": "Highest filesystem usage reported by Kafka DescribeLogDirs",
     "filesystemUsage": "Kafka filesystem usage over SSH",
     "title": "Linux monitoring over SSH",
-    "hint": "Enter the Ubuntu SSH address and verified public host key. Use the SSH port (typically 22). Odyssey generates its login key when you save.",
+    "hint": "Enter the SSH address of the Linux host running the Kafka broker and its verified public host key. Use the SSH port configured on the host (default: 22). When you save, Odyssey generates an SSH authentication key if one does not already exist.",
     "publicKey": "Odyssey public key",
     "targets": "Brokers monitored over SSH",
     "noTargets": "The SSH broker list is empty.",
@@ -46,7 +50,7 @@
   },
   "brokersPage": {
     "distributionInfo": "Partition leaders and assigned replicas per broker. Both series share a scale from zero to the largest value.",
-    "metricsTotal": "Cluster metrics (aggregate)",
+    "metricsTotal": "Cluster metrics",
     "metricsExpanded": "Cluster and broker metrics",
     "diskDelta": "{{value}} pp",
     "diskDeltaHint": "Disk usage change since the previous sample",

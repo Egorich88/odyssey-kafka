@@ -6,10 +6,16 @@ import PanelInfo from '../../../components/common/PanelInfo';
 import { controllerRole } from '../../overview/controllerRole';
 import PanelFullscreenButton from '../../overview/components/PanelFullscreenButton';
 import type { Broker, BrokerSnapshot } from '../types';
-import { brokerDisk, summarizeHostMetrics } from '../hostMetrics';
+import { brokerDisk, formatDiskGB, formatDiskVolume, summarizeHostMetrics } from '../hostMetrics';
 import { monitorTimeline, type MonitorHistory } from '../monitorHistory';
 import type { TimeRange } from '../../../components/page-header/types';
 import { diskCapacity } from '../utils';
+
+function fullestBrokerDisk(brokers: Broker[]) {
+  const disks = brokers.map(broker => ({ id: broker.id, ...diskCapacity([broker]) }));
+  return disks.reduce<typeof disks[number] | null>((peak, disk) =>
+    disk.percent !== null && (peak?.percent == null || disk.percent > peak.percent) ? disk : peak, null);
+}
 
 export function BrokerPanel({ title, icon, description, children, controls, expandable = true, onFullscreenChange }: {
   title: string; icon: ReactNode; description: string; children: ReactNode; expandable?: boolean;
@@ -34,10 +40,7 @@ export function BrokerSummary({ snapshot, brokers }: { snapshot: BrokerSnapshot;
   const active = quorumLeader !== undefined && controllerRole(quorumLeader, snapshot) === 'active' ? quorumLeader : null;
   const activeBroker = brokers.find(broker => broker.id === active);
   const disk = summarizeHostMetrics(brokers).storage;
-  const peakDisk = disk.percent === null ? brokers.reduce<ReturnType<typeof brokerDisk>>((peak, broker) => {
-    const candidate = brokerDisk(broker);
-    return candidate && (!peak || candidate.percent > peak.percent) ? candidate : peak;
-  }, null) : null;
+  const peakDisk = disk.percent === null ? fullestBrokerDisk(brokers) : null;
   const storage = disk.percent === null ? peakDisk : disk;
   const storagePercent = storage?.percent ?? null;
   const stats = [
@@ -46,7 +49,7 @@ export function BrokerSummary({ snapshot, brokers }: { snapshot: BrokerSnapshot;
     ['leaders', snapshot.brokerCountsComplete ? snapshot.leaders ?? noData : noData],
     ['replicas', snapshot.brokerCountsComplete ? snapshot.replicasTotal ?? noData : noData],
     ['urp', snapshot.assignments && !snapshot.assignmentsPartial ? snapshot.underReplicated ?? noData : noData],
-    ['storage', storage ? `${number.format(storage.used)} / ${number.format(storage.total)} GiB` : noData],
+    ['storage', storage ? formatDiskVolume(storage, number) : noData],
   ] as const;
   return <dl className="brokers-summary dashboard-panel">
     {stats.map(([label, value]) => <div key={label} data-stat={label}>
@@ -60,11 +63,12 @@ export function BrokerSummary({ snapshot, brokers }: { snapshot: BrokerSnapshot;
         </> : value}
       </dd>
       {label === 'storage' && storagePercent !== null && <div className="brokers-storage-meter"
-        title={peakDisk ? t('monitoring.peakDisk') : t('monitoring.filesystemUsage') + ' · ' + t('monitoring.diskAvailable', { size: number.format(disk.available) })}>
+        title={peakDisk ? t('monitoring.peakDisk') : t('monitoring.filesystemUsage') + ' · ' + t('monitoring.diskAvailableGB', { size: formatDiskGB(disk.available, number) })}>
         <progress max={100} value={storagePercent} aria-label={t(peakDisk ? 'brokersPage.peakStorage' : 'brokersPage.storage')} />
         <span>{number.format(storagePercent)}%</span>
       </div>}
-      {label === 'storage' && peakDisk && <small>{t('brokersPage.peakStorage')}</small>}
+      {label === 'storage' && peakDisk &&
+        <small>{t('brokersPage.peakStorage')} · {t('brokersPage.brokerTitle', { id: peakDisk.id })}</small>}
       {label === 'storage' && disk.covered > 0 && disk.covered < brokers.length && <small>{t('brokersPage.coverage', { covered: disk.covered, total: brokers.length })}</small>}
     </div>)}
   </dl>;
@@ -141,8 +145,9 @@ const metricIcons = { cpu: FiCpu, memory: LuMemoryStick, disk: FiHardDrive, netw
 type HostMetric = keyof typeof metricIcons;
 const hostMetrics = Object.keys(metricIcons) as HostMetric[];
 
-function MetricCard({ metric, value, diskSource, trend, coverage }: {
+function MetricCard({ metric, value, diskSource, diskVolume, trend, coverage }: {
   metric: HostMetric; value: number | null; diskSource?: 'peakDisk' | 'filesystemUsage';
+  diskVolume?: { used: number; total: number } | null;
   trend: ReactNode; coverage?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
@@ -151,7 +156,8 @@ function MetricCard({ metric, value, diskSource, trend, coverage }: {
   return <div data-metric={metric} title={diskSource && t(`monitoring.${diskSource}`)}>
     <div className="brokers-metric-current">
       <span className="brokers-metric-icon"><Icon aria-hidden /></span>
-      <div><span>{t(`brokersPage.${metric}`)}</span><strong>{value === null
+      <div><span>{t(`brokersPage.${metric}`)}</span><strong>{diskVolume
+        ? formatDiskVolume(diskVolume, format) : value === null
         ? t('brokersPage.na') : format.format(value) + (metric === 'network' ? ' MiB/s' : '%')}</strong></div>
     </div>
     {trend ?? <small className="brokers-metric-history">{t('brokersPage.noMetricHistory')}</small>}
@@ -169,16 +175,15 @@ function BrokerMetricRow({ broker, history, range }: { broker: Broker; history: 
   const { t } = useTranslation();
   const system = summarizeHostMetrics([broker]);
   const timeline = monitorTimeline(history, [broker.id], range);
-  const kafkaDisk = diskCapacity([broker]);
-  const disk = system.storage.percent ?? kafkaDisk.percent;
-  const diskSource = disk === null ? undefined : system.storage.percent === null ? 'peakDisk' : 'filesystemUsage';
+  const disk = brokerDisk(broker);
   return <section className="brokers-metric-row" aria-label={t('brokersPage.brokerTitle', { id: broker.id })}>
     <h3>{t('brokersPage.brokerTitle', { id: broker.id })}<span>{broker.address}</span></h3>
     <div className="brokers-metrics">
       {hostMetrics.map(metric => <MetricCard key={metric} metric={metric}
-        value={metric === 'disk' ? disk : system[metric]}
-        diskSource={metric === 'disk' ? diskSource : undefined}
-        trend={metric === 'disk' && diskSource === 'peakDisk' ? null : metricTrend(timeline, metric)} />)}
+        value={metric === 'disk' ? null : system[metric]}
+        diskVolume={metric === 'disk' ? disk : undefined}
+        diskSource={metric === 'disk' ? disk?.source : undefined}
+        trend={metric === 'disk' && disk?.source === 'peakDisk' ? null : metricTrend(timeline, metric)} />)}
     </div>
   </section>;
 }
@@ -189,8 +194,10 @@ export function BrokerMetrics({ brokers, stale, history, range }: { brokers: Bro
   const system = summarizeHostMetrics(brokers);
   const timeline = monitorTimeline(history, brokers.map(broker => broker.id), range);
   const kafkaDisks = brokers.map(broker => diskCapacity([broker])).filter(row => row.percent !== null);
+  const peakDisk = system.storage.percent === null ? fullestBrokerDisk(brokers) : null;
+  const diskVolume = system.storage.percent === null ? peakDisk : system.storage;
   const disk = system.storage.percent !== null ? system.storage : {
-    percent: kafkaDisks.length ? Math.max(...kafkaDisks.map(row => row.percent!)) : null,
+    percent: peakDisk?.percent ?? null,
     covered: kafkaDisks.length,
   };
   const lastSnapshot = useRef<Broker[]>();
@@ -227,11 +234,14 @@ export function BrokerMetrics({ brokers, stale, history, range }: { brokers: Bro
       <div className="brokers-metrics">
         {hostMetrics.map(metric => {
           const covered = metric === 'disk' ? disk.covered : system.coverage[metric];
-          return <MetricCard key={metric} metric={metric} value={metric === 'disk' ? disk.percent : system[metric]}
+          return <MetricCard key={metric} metric={metric} value={metric === 'disk' ? null : system[metric]}
+            diskVolume={metric === 'disk' ? diskVolume : undefined}
             diskSource={metric === 'disk' && disk.percent !== null
               ? system.storage.percent === null ? 'peakDisk' : 'filesystemUsage' : undefined}
             trend={metric === 'disk' ? diskTrend : metricTrend(timeline, metric)}
-            coverage={covered > 0 && <small>{t('brokersPage.coverage', { covered, total: brokers.length })}</small>} />;
+            coverage={metric === 'disk' && peakDisk
+              ? <small>{t('brokersPage.peakStorage')} · {t('brokersPage.brokerTitle', { id: peakDisk.id })}</small>
+              : covered > 0 && <small>{t('brokersPage.coverage', { covered, total: brokers.length })}</small>} />;
         })}
       </div>
       {expanded && brokers.map(broker => <BrokerMetricRow key={broker.id} broker={broker} history={history} range={range} />)}

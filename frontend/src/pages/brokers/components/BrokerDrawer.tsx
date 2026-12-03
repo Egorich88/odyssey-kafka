@@ -6,7 +6,7 @@ import { controllerRole } from '../../overview/controllerRole';
 import { useBrokerDetails } from '../hooks';
 import type { BrokerProfile } from '../services';
 import type { Broker, BrokerSnapshot } from '../types';
-import { brokerDisk } from '../hostMetrics';
+import { brokerDisk, formatDiskGB, formatDiskVolume } from '../hostMetrics';
 import { monitorTimeline, type MonitorHistory } from '../monitorHistory';
 import type { TimeRange } from '../../../components/page-header/types';
 import { MetricSparkline } from './BrokerAnalytics';
@@ -86,8 +86,8 @@ export function BrokerDrawer({ snapshot, broker, profile, history, range, onClos
           const value = metric === 'disk' ? disk?.percent ?? null : metric === 'cpu' ? broker.cpu ?? null : broker.memory != null && broker.memoryTotal && broker.memoryTotal > 0 ? 100 * broker.memory / broker.memoryTotal : null;
           const label = value === null ? noData : `${number.format(value)}%`;
           return <div key={metric} title={value === null ? t('brokersPage.missing') : metric === 'disk' && disk
-            ? [t('monitoring.' + disk.source), `${number.format(disk.used)} / ${number.format(disk.total)} GiB`,
-              ...(disk.available === null ? [] : [t('monitoring.diskAvailable', { size: number.format(disk.available) })])].join(' · ')
+            ? [t('monitoring.' + disk.source), formatDiskVolume(disk, number),
+              ...(disk.available === null ? [] : [t('monitoring.diskAvailableGB', { size: formatDiskGB(disk.available, number) })])].join(' · ')
             : label}>
             <svg viewBox="0 0 100 100" aria-hidden="true"><BrokerResourceRing metric={metric} value={value} center={50} radius={42} strokeWidth={9} /></svg>
             <div><strong>{label}</strong><small>{t(`brokersPage.${metric}`)}</small></div>
