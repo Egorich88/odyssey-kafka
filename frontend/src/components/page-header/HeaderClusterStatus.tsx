@@ -5,6 +5,8 @@ import { FiCheckCircle, FiAlertCircle, FiXCircle, FiAlertTriangle } from 'react-
 import { SiApachekafka } from 'react-icons/si';
 import { useCluster } from '../../contexts/ClusterContext';
 import { useClusterHealth } from '../../contexts/ClusterHealthContext';
+import { formatKafkaUptime, kafkaUptime, kafkaVersion } from '../../utils/kafkaProcess';
+import type { BrokerHostMetrics } from '../../pages/brokers/types';
 
 const STATUS_ICONS = {
   healthy: FiCheckCircle, warning: FiAlertCircle, critical: FiXCircle,
@@ -17,8 +19,13 @@ interface BrokerVersionEntry {
   version: string;
 }
 
+interface HealthBroker extends Partial<BrokerVersionEntry> {
+  online?: boolean;
+  hostMetrics?: BrokerHostMetrics;
+}
+
 export default function HeaderClusterStatus() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { currentCluster } = useCluster();
   const { data, loading } = useClusterHealth();
   const versionTooltipId = useId();
@@ -32,11 +39,11 @@ export default function HeaderClusterStatus() {
   else if (data?.status === 'healthy' || data?.status === 'warning' || data?.status === 'critical') state = data.status;
   const StatusIcon = STATUS_ICONS[state];
 
-  const brokers = Array.isArray(data?.brokers) ? data.brokers : [];
-  const entries: BrokerVersionEntry[] = brokers.map((broker: any) => ({
+  const brokers: HealthBroker[] = Array.isArray(data?.brokers) ? data.brokers : [];
+  const entries: BrokerVersionEntry[] = brokers.map(broker => ({
     id: broker?.id ?? '—',
     address: broker?.address || label('addressUnknown'),
-    version: typeof broker?.version === 'string' ? broker.version.trim() : '',
+    version: kafkaVersion(broker),
   }));
   entries.sort((a, b) => {
     const id = (value: number | string) => Number.isFinite(Number(value)) ? Number(value) : Number.MAX_SAFE_INTEGER;
@@ -53,6 +60,13 @@ export default function HeaderClusterStatus() {
     `${label('broker')} ${broker.id} (${broker.address}): ${isKnown(broker.version) ? broker.version : label('brokerVersionUnknown')}`
   ).join('\n') : label('versionsAbsent');
   const statusTooltip = label(state + 'Description');
+  const uptimes = brokers.flatMap(broker => {
+    const uptime = broker.online ? kafkaUptime(broker) : undefined;
+    return uptime === undefined ? [] : [uptime];
+  });
+  // Минимум среди брокеров имеет смысл при полном охвате и описывает их процессы.
+  const shortestUptime = uptimes.length > 0 && uptimes.length === data?.brokerCount && uptimes.length === brokers.length
+    ? Math.min(...uptimes) : undefined;
 
   return <div className="header-cluster-status" aria-live="polite">
     <span className={'header-cluster-state is-' + state}>
@@ -62,14 +76,15 @@ export default function HeaderClusterStatus() {
       </span>
       <span className="header-cluster-state-copy">
         <strong>{label(state)}</strong>
-        {/* Health API не подтверждает начало непрерывной работы всего кластера.
-            Время брокера, подключения и запуска Odyssey не заменяет эту метрику. */}
         <small className="header-cluster-uptime" tabIndex={0} data-tooltip-id={uptimeTooltipId}>
-          {label('uptimeLabel')}: {label('notAvailable')}
+          {shortestUptime === undefined
+            ? `${label('uptimeLabel')}: ${label('notAvailable')}`
+            : `${label('shortestBrokerUptime')}: ${formatKafkaUptime(shortestUptime, i18n.language)}`}
         </small>
       </span>
     </span>
-    <OdysseyTooltip id={uptimeTooltipId} place="bottom" content={label('uptimeUnavailableDescription')} />
+    <OdysseyTooltip id={uptimeTooltipId} place="bottom" content={label(shortestUptime === undefined
+      ? 'uptimeUnavailableDescription' : 'shortestBrokerUptimeDescription')} />
     <OdysseyTooltip id={statusTooltipId} place="bottom" clickable>
       <strong className="odyssey-tooltip-title">{label('statusTitle')}</strong>
       <div className="odyssey-tooltip-lines">

@@ -1,0 +1,38 @@
+---
+- name: Подготовить каталог установочных файлов Odyssey
+  ansible.builtin.file:
+    path: /usr/local/share/odyssey-monitor
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Скопировать установочные файлы Odyssey
+  ansible.builtin.copy:
+    src: "{{ odyssey_monitor_source }}/{{ item }}"
+    dest: "/usr/local/share/odyssey-monitor/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - install-ubuntu.sh
+    - snapshot.py
+  become: true
+
+- name: Скопировать публичный ключ Odyssey
+  ansible.builtin.copy:
+    content: "{{ odyssey_monitor_public_key }}\n"
+    dest: /usr/local/share/odyssey-monitor/odyssey.pub
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+
+- name: Настроить ограниченную учётную запись SSH
+  ansible.builtin.command:
+    argv:
+      - /bin/bash
+      - /usr/local/share/odyssey-monitor/install-ubuntu.sh
+      - /usr/local/share/odyssey-monitor/odyssey.pub
+  become: true

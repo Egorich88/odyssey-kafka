@@ -58,19 +58,19 @@ it('различает свободный том и отсутствие дан�
     { id: 1, diskUsage: 0, diskTotal: 100, cpu: null, memory: null },
     { id: 2, diskUsage: 0, diskTotal: 0, cpu: null, memory: null },
   ] }} />);
-  expect(screen.getByTitle('0 / 100 GiB').textContent?.trim()).toBe('0%');
+  expect(screen.getByTitle(ru.monitoring.peakDisk + ' · 0 / 100 GiB').textContent?.trim()).toBe('0%');
   expect(screen.getByTitle(ru.brokerResources.diskUnavailable).textContent?.trim()).toBe('Н/Д');
   expect(screen.getAllByTitle(ru.brokerResources.cpuUnavailable)).toHaveLength(2);
   expect(screen.getByText('1 из 2')).toBeTruthy();
 });
 
-it('взвешивает ёмкость диска и выбирает пиковый брокер по CPU', () => {
-  render(<BrokersPanel data={{ brokers: [
+it('показывает максимальное заполнение из Kafka и выбирает пиковый брокер по CPU', () => {
+  const { container } = render(<BrokersPanel data={{ brokers: [
     { id: 1, cpu: 5, diskUsage: 40, diskTotal: 40 },
     { id: 2, cpu: 25, diskUsage: 0, diskTotal: 160 },
     { id: 3, diskUsage: 11, diskTotal: 10 },
   ] }} />);
-  expect(screen.getByText('20%')).toBeTruthy();
+  expect(container.querySelector('.broker-overview-gauge .broker-metric-disk .broker-overview-arc')?.getAttribute('stroke-dashoffset')).toBe('0');
   expect(screen.getByText('2 из 3')).toBeTruthy();
   expect(screen.getByText('Брокер 2')).toBeTruthy();
   const peak = screen.getByText('Брокер 2').parentElement;

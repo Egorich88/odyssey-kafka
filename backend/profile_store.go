@@ -12,11 +12,12 @@ import (
 )
 
 type storedKafkaProfile struct {
-	ID           string          `json:"id"`
-	Name         string          `json:"name"`
-	Revision     uint64          `json:"revision"`
-	MigrationKey string          `json:"migrationKey,omitempty"`
-	Config       kafkaAuthConfig `json:"config"`
+	ID           string           `json:"id"`
+	Name         string           `json:"name"`
+	Revision     uint64           `json:"revision"`
+	MigrationKey string           `json:"migrationKey,omitempty"`
+	Monitor      *monitorSettings `json:"monitor,omitempty"`
+	Config       kafkaAuthConfig  `json:"config"`
 }
 
 // Ответы HTTP содержат только метаданные, никогда не сериализуют Config целиком.
@@ -120,6 +121,7 @@ func (s *ownerStore) putProfile(p storedKafkaProfile, create bool) (storedKafkaP
 		}
 		p.Revision++
 		p.MigrationKey = old.MigrationKey
+		p.Monitor = old.Monitor
 	}
 	profiles[p.ID] = p
 	next := s.data

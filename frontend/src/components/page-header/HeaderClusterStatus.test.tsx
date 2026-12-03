@@ -17,6 +17,7 @@ vi.mock('./TimeRangePicker', () => ({ default: () => <span>Диапазон</spa
 vi.mock('./RefreshIntervalPicker', () => ({ default: () => <span>Автообновление</span> }));
 vi.mock('react-i18next', async (original) => ({ ...await original<typeof import('react-i18next')>(), useTranslation: () => ({
   t: (key: string) => key.split('.').reduce((value: any, part) => value?.[part], source.language === 'en' ? en : ru) ?? key,
+  i18n: { language: source.language },
 }) }));
 // jsdom не рассчитывает геометрию; наблюдатель нужен библиотеке позиционирования tooltip.
 beforeEach(() => {
@@ -177,6 +178,24 @@ it('не подставляет время подключения или бро�
   expect(screen.getByText('Не выбран')).toBeTruthy();
   expect(screen.getByText('Время работы: Н/Д')).toBeTruthy();
   source.language = 'en';
+  rerender(<HeaderClusterStatus />);
+  expect(screen.getByText('Uptime: N/A')).toBeTruthy();
+});
+
+it('показывает версии из SSH и минимальное время процессов только при полном охвате', () => {
+  source.cluster = { id: 'a', connectionStatus: 'connected' };
+  const broker = (id: number, seconds: number) => ({
+    id, online: true, version: 'unknown',
+    hostMetrics: { installedVersion: '4.3.2', process: { state: 'active', uptime_seconds: seconds } },
+  });
+  source.data = { status: 'healthy', brokerCount: 2, brokers: [broker(1, 7200), broker(2, 3600)] };
+  const { rerender } = render(<HeaderClusterStatus />);
+  expect(screen.getByText('4.3.2')).toBeTruthy();
+  expect(screen.getByText(/^Мин\. время работы брокеров: 1/)).toBeTruthy();
+  source.language = 'en';
+  rerender(<HeaderClusterStatus />);
+  expect(screen.getByText('Min. broker uptime: 1 hr')).toBeTruthy();
+  source.data.brokers[1].online = false;
   rerender(<HeaderClusterStatus />);
   expect(screen.getByText('Uptime: N/A')).toBeTruthy();
 });

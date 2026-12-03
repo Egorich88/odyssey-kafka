@@ -6,6 +6,7 @@ import { LuCrown } from 'react-icons/lu';
 import type { Broker, BrokersPanelProps } from './BrokersPanel';
 import BrokerResourceRing from './BrokerResourceRing';
 import { controllerRole } from '../controllerRole';
+import { brokerDisk } from '../../brokers/hostMetrics';
 import '../styles/broker-details.css';
 
 export class BrokerDetailsBoundary extends Component<{ children: ReactNode; message: string }, { failed: boolean }> {
@@ -31,7 +32,7 @@ type SortKey = 'id' | typeof resourceKeys[number];
 
 function resource(broker: Broker, key: typeof resourceKeys[number]) {
   if (key === 'cpu') return valid(broker.cpu) ? broker.cpu : null;
-  return key === 'memory' ? ratio(broker.memory, broker.memoryTotal) : ratio(broker.diskUsage, broker.diskTotal);
+  return key === 'memory' ? ratio(broker.memory, broker.memoryTotal) : brokerDisk(broker)?.percent ?? null;
 }
 
 function Gauge({ metric, value }: { metric: typeof resourceKeys[number]; value: number | null }) {
@@ -89,11 +90,12 @@ export default function BrokerDetails({ data, loading }: BrokersPanelProps) {
     <i aria-hidden="true" />{t('brokerStatus.' + statusOf(broker))}
   </span>;
   const volumes = (broker: Broker, key: 'memory' | 'disk') => {
-    const used = key === 'memory' ? broker.memory : broker.diskUsage;
-    const total = key === 'memory' ? broker.memoryTotal : broker.diskTotal;
-    const unit = key === 'memory' ? ' MiB' : ' GiB';
-    if (ratio(used, total) !== null) return number(used) + ' / ' + number(total) + unit;
-    return key === 'memory' && valid(used) ? number(used) + unit : unavailable;
+    if (key === 'disk') {
+      const disk = brokerDisk(broker);
+      return disk ? number(disk.used) + ' / ' + number(disk.total) + ' GiB' : unavailable;
+    }
+    if (ratio(broker.memory, broker.memoryTotal) !== null) return number(broker.memory) + ' / ' + number(broker.memoryTotal) + ' MiB';
+    return valid(broker.memory) ? number(broker.memory) + ' MiB' : unavailable;
   };
 
   return <div className="broker-details">

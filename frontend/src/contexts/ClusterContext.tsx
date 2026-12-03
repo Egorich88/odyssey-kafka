@@ -17,6 +17,7 @@ interface ClusterContextValue {
   clusters: KafkaCluster[];
   currentCluster: KafkaCluster | null;
   addCluster: (cluster: Omit<KafkaCluster, 'id'>) => Promise<boolean>;
+  applyProfileRevision: (id: string, revision: number) => void;
   updateCluster: (cluster: KafkaCluster) => Promise<boolean>;
   removeCluster: (id: string) => Promise<boolean>;
   changeCluster: (cluster: KafkaCluster) => void;
@@ -142,7 +143,11 @@ export function ClusterProvider({ children }: { children: ReactNode }) {
   }, [clusters, currentClusterId]);
   const changeCluster = useCallback((p: KafkaCluster) => { updateClusterStatus(p.id, 'checking'); setCurrentClusterId(p.id); }, [updateClusterStatus]);
 
-  return <ClusterContext.Provider value={{ clusters, currentCluster, addCluster, updateCluster, removeCluster, changeCluster, updateClusterStatus }}>
+  const applyProfileRevision = useCallback((id: string, revision: number) => {
+    setClusters(entries => entries.map(profile => profile.id === id && (profile.revision ?? 0) < revision ? { ...profile, revision } : profile));
+  }, []);
+
+  return <ClusterContext.Provider value={{ applyProfileRevision, clusters, currentCluster, addCluster, updateCluster, removeCluster, changeCluster, updateClusterStatus }}>
     {error && <div className="owner-profile-error" role="alert">{migrationIssue ? t('owner.migrationPartial', migrationIssue) : t('owner.profileError')} <button type="button" onClick={() => setRetry(value => value + 1)}>{t('owner.retry')}</button></div>}
     {children}
   </ClusterContext.Provider>;

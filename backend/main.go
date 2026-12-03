@@ -27,6 +27,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json" // ← добавлен импорт
 	"log"
 	"net/http"
@@ -94,6 +95,14 @@ func main() {
 		log.Fatal("Некорректная серверная политика Kafka-адресов")
 	}
 	profiles := &profileAPI{store: owner.store, auth: owner, policy: activeKafkaPolicy}
+	monitorPolicy, err := newKafkaAddressPolicy(os.Getenv("ODYSSEY_SSH_ALLOWED_NETWORKS"), os.Getenv("ODYSSEY_SSH_ALLOWED_PORTS"))
+	if err != nil {
+		log.Fatal("Некорректная серверная политика SSH-адресов")
+	}
+	monitor := &monitorService{store: owner.store, auth: owner, policy: monitorPolicy, profiles: make(map[string]map[int32]*monitorSeries)}
+	activeMonitor = monitor
+	http.Handle("/api/monitoring/ssh", monitor)
+	go monitor.poll(context.Background())
 	http.Handle("/api/kafka-profiles", profiles)
 	http.Handle("/api/kafka-profiles/", profiles)
 	// Проверка доступности самого Backend без подключения к Kafka.

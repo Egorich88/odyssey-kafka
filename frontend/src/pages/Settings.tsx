@@ -1,4 +1,5 @@
 import { useLanguage } from '../contexts/LanguageContext';
+import MonitoringSettings from "../security/MonitoringSettings";
 import HttpsSettings from '../security/HttpsSettings';
 import { serverMessage } from '../i18n/serverMessage';
 import odysseyI18n from '../i18n';
@@ -26,11 +27,13 @@ import odysseyI18n from '../i18n';
  */
 
 import { useEffect, useState } from 'react';
-import { FiArrowDown, FiCheckCircle, FiDownloadCloud, FiRefreshCw, FiX, FiAlertTriangle } from 'react-icons/fi';
+import { FiArrowDown, FiDownloadCloud, FiRefreshCw, FiX, FiAlertTriangle } from 'react-icons/fi';
 import { useTheme } from '../contexts/ThemeContext';
 import Dropdown from '../components/common/Dropdown';
 import ThemeDropdown from '../components/common/ThemeDropdown';
 import { useTranslation } from 'react-i18next';
+import OdysseyTooltip from '../components/common/OdysseyTooltip';
+import packageJson from '../../package.json';
 import '../styles/settings.css';
 
 const THEMES_LIST = [
@@ -181,31 +184,36 @@ export default function Settings() {
         </div>
 
         <HttpsSettings />
+        <MonitoringSettings />
         <div className="settings-block version-settings-block">
-          <div className="settings-block-info">
-            <h3>{odysseyI18n.t('interface.versionUpdates')}</h3>
-            <p>{odysseyI18n.t('interface.checkForReleasesAndUpdateIfTheServer')}</p>
-          </div>
-          <div className="version-update-controls">
-            <div className={`version-check-result ${versionInfo?.checked ? (versionInfo.updateAvailable ? 'is-update' : 'is-current') : ''}`}>
-              {versionInfo?.checked ? (
-                versionInfo.updateAvailable ? <FiDownloadCloud /> : <FiCheckCircle />
-              ) : <FiAlertTriangle />}
-              <div>
-                <strong>{versionInfo?.checked ? (versionInfo.updateAvailable ? odysseyI18n.t('interface.newVersionAvailable2') : odysseyI18n.t('interface.upToDate2')) : (checking ? odysseyI18n.t('interface.checkingVersion') : odysseyI18n.t('interface.versionNotChecked'))}</strong>
-                <span>{versionInfo?.checked ? odysseyI18n.t('interface.installed', { v0: versionInfo.currentVersion, v1: versionInfo.latestVersion ? ' ' + odysseyI18n.t('interface.latest', {v0:versionInfo.latestVersion}) : '' }) : (serverMessage(versionInfo?.message || '') || odysseyI18n.t('interface.checkTheConnectionToTheReleaseSource'))}</span>
-              </div>
-            </div>
-            <div className="version-update-actions">
-              <button type="button" className="settings-action-button" onClick={() => void checkVersion()} disabled={checking || updating}>
-                <FiRefreshCw className={checking ? 'is-spinning' : ''} />
-                {checking ? odysseyI18n.t('interface.checking') : odysseyI18n.t('interface.checkForUpdates')}
+          <h3 className="settings-version-heading">{odysseyI18n.t('versionSettings.title')}
+            <span>{versionInfo?.currentVersion || packageJson.version}</span>
+          </h3>
+          <div className="version-update-actions">
+            {!checking && versionInfo && <span className="settings-version-status" role="status">
+              {versionInfo.checked
+                ? versionInfo.updateAvailable
+                  ? odysseyI18n.t('versionSettings.available', { version: versionInfo.latestVersion })
+                  : odysseyI18n.t('interface.upToDate2')
+                : odysseyI18n.t('interface.couldNotCheckTheVersion')}
+            </span>}
+            {versionInfo?.checked && versionInfo.latestVersion && /^\d+\.\d+\.\d+$/.test(versionInfo.latestVersion) && (
+              <a className="settings-action-button" target="_blank" rel="noopener noreferrer"
+                href={`https://github.com/Egorich88/odyssey-kafka/releases/tag/v${versionInfo.latestVersion}`}
+                data-tooltip-id="settings-whats-new" data-tooltip-content={odysseyI18n.t('versionSettings.releaseNotes', { version: versionInfo.latestVersion })}>
+                {odysseyI18n.t('versionSettings.whatsNew')}
+              </a>
+            )}
+            <OdysseyTooltip id="settings-whats-new" place="top" />
+            <button type="button" className="settings-action-button" onClick={() => void checkVersion()} disabled={checking || updating}>
+              <FiRefreshCw aria-hidden className={checking ? 'is-spinning' : ''} />
+              {checking ? odysseyI18n.t('interface.checking') : odysseyI18n.t('versionSettings.check')}
+            </button>
+            {versionInfo?.checked && versionInfo.updateAvailable && (
+              <button type="button" className="settings-action-button primary" onClick={() => setConfirmUpdate(true)} disabled={updating}>
+                <FiDownloadCloud aria-hidden />{odysseyI18n.t('versionSettings.install')}
               </button>
-              {versionInfo?.checked && versionInfo.updateAvailable && (
-                <button type="button" className="settings-action-button primary" onClick={() => setConfirmUpdate(true)} disabled={updating}>
-                  <FiDownloadCloud /> {odysseyI18n.t('interface.updateToLatestVersion')} </button>
-              )}
-            </div>
+            )}
           </div>
         </div>
         {updateError && <div className="version-update-error"><FiAlertTriangle />{serverMessage(updateError)}</div>}

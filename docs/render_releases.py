@@ -6,12 +6,29 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 from urllib.request import Request, urlopen
 
 
 VERSION = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 MERGE_SUBJECT = re.compile(r"^\s*(?:[-*+]\s+)?Merge (?:pull request #\d+\b|(?:remote-tracking )?branch\s+)")
 DOCS = Path(__file__).resolve().parent
+
+
+def release_notes(body):
+    return "\n".join(line for line in (body or "").splitlines()
+                     if not MERGE_SUBJECT.match(line)).strip()
+
+
+def notification_notes(release, tag):
+    if (not VERSION.fullmatch(tag) or release.get("tag_name") != tag
+            or release.get("draft") or release.get("prerelease") or not release.get("published_at")):
+        raise ValueError("Релиз ещё не опубликован")
+    notes = release_notes(release.get("body"))
+    section = re.search(r"(?m)^###\s+(?:📝\s*)?Что нового\s*$", notes)
+    if section:
+        notes = re.split(r"(?m)^#{1,3} ", notes[section.end():], maxsplit=1)[0].strip()
+    return notes
 
 
 def fetch_releases(repository, token):
@@ -39,8 +56,7 @@ def render(releases, repository, expected_tag="", output=DOCS):
             continue
         published[tag] = (tuple(map(int, match.groups())),
                           date.fromisoformat(release["published_at"][:10]),
-                          "\n".join(line for line in (release.get("body") or "").splitlines()
-                                    if not MERGE_SUBJECT.match(line)).strip())
+                          release_notes(release.get("body")))
     if expected_tag and expected_tag not in published:
         raise ValueError(f"Официальный релиз {expected_tag} ещё не опубликован")
     tags = sorted(published, key=lambda tag: published[tag][0], reverse=True)
@@ -68,7 +84,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--fixture", type=Path)
     parser.add_argument("--output", type=Path, default=DOCS)
+    parser.add_argument("--notification-tag")
     args = parser.parse_args()
+    if args.notification_tag:
+        print(notification_notes(json.load(sys.stdin), args.notification_tag) or "- Изменения не указаны.")
+        sys.exit(0)
     repo = os.environ.get("GITHUB_REPOSITORY", "Egorich88/odyssey-kafka")
     releases = json.loads(args.fixture.read_text(encoding="utf-8")) if args.fixture else fetch_releases(repo, os.environ["GH_TOKEN"])
     render(releases, repo, os.environ.get("RELEASE_TAG", ""), args.output)

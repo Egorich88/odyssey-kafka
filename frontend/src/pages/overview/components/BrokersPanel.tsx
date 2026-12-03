@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { brokerDisk, summarizeHostMetrics } from '../../brokers/hostMetrics';
+import type { BrokerHostMetrics } from '../../brokers/types';
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FiAlertTriangle, FiGitBranch, FiLayers, FiUsers } from 'react-icons/fi';
@@ -39,6 +41,7 @@ export interface Broker {
   cpu?: number | null;
   memory?: number | null;
   memoryTotal?: number;
+  hostMetrics?: BrokerHostMetrics;
   leaderCount?: number;
   replicaCount?: number;
   isrCount?: number;
@@ -66,11 +69,6 @@ export interface BrokersPanelProps {
 
 const hasValue = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;
-
-function readDisk(broker: Broker) {
-  const { diskUsage: used, diskTotal: total } = broker;
-  return hasValue(used) && hasValue(total) && total > 0 && used <= total ? { used, total } : null;
-}
 
 const statusOf = (broker: Broker) =>
   broker.brokerStatus === 'online' || broker.brokerStatus === 'offline' ? broker.brokerStatus : 'unknown';
@@ -110,20 +108,25 @@ export default function BrokersPanel({ data, loading = false }: BrokersPanelProp
   const percent = (value: number | null) => value === null ? unavailable : number(Math.round(value)) + '%';
   const volume = (used: number, total: number) => number(used) + ' / ' + number(total) + ' GiB';
   const brokers = loading ? [] : data?.brokers ?? [];
-  const rows = brokers.map(broker => ({ broker, disk: readDisk(broker) }));
-  const totals = rows.reduce((sum, { disk }) => disk
-    ? { used: sum.used + disk.used, total: sum.total + disk.total, count: sum.count + 1 }
-    : sum, { used: 0, total: 0, count: 0 });
+  const rows = brokers.map(broker => ({ broker, disk: brokerDisk(broker) }));
+  const system = summarizeHostMetrics(brokers);
+  const validDisks = rows.flatMap(({ disk }) => disk ? [disk] : []);
+  const peakDisk = validDisks.reduce<(typeof validDisks)[number] | undefined>((peak, disk) =>
+    !peak || disk.used / disk.total > peak.used / peak.total ? disk : peak, undefined);
+  const diskCoverage = system.storage.percent !== null ? system.storage.covered : validDisks.length;
   const measured = brokers.flatMap(broker => hasValue(broker.cpu) ? [{ id: broker.id, cpu: broker.cpu }] : []);
   const peak = measured.reduce<typeof measured[number] | null>((max, entry) =>
     !max || entry.cpu > max.cpu ? entry : max, null);
   const peakBroker = peak ? rows.find(({ broker }) => broker.id === peak.id) : undefined;
   const metrics = [
-    { key: 'cpu', value: measured.length ? measured.reduce((sum, entry) => sum + entry.cpu, 0) / measured.length : null,
+    { key: 'cpu', value: system.cpu ?? (measured.length ? measured.reduce((sum, entry) => sum + entry.cpu, 0) / measured.length : null),
       detail: peak ? t('brokerOverview.cpuPeak', { value: percent(peak.cpu), id: peak.id }) : null },
-    { key: 'memory', value: null, detail: null },
-    { key: 'disk', value: totals.total ? totals.used / totals.total * 100 : null,
-      detail: totals.total ? volume(totals.used, totals.total) : null },
+    { key: 'memory', value: system.memory, detail: null },
+    { key: 'disk', value: system.storage.percent ?? (peakDisk ? peakDisk.used / peakDisk.total * 100 : null),
+      detail: system.storage.percent !== null
+        ? [t('monitoring.filesystemUsage'), volume(system.storage.used, system.storage.total),
+          t('monitoring.diskAvailable', { size: number(system.storage.available) })].join(' · ')
+        : peakDisk ? t('monitoring.peakDisk') : null },
   ];
   const summary = [
     { key: 'leaders', icon: LuCrown, value: number(data?.leaders) },
@@ -174,9 +177,9 @@ export default function BrokersPanel({ data, loading = false }: BrokersPanelProp
                   <dt>{label(key)}</dt>
                   <dd className="broker-overview-legend-value"><strong className={value === null ? 'is-unavailable' : undefined}>{percent(value)}</strong></dd>
                   {detail && <dd className="broker-overview-legend-detail"><small>{detail}</small></dd>}
-                  {key === 'disk' && totals.count < brokers.length && (
+                  {key === 'disk' && diskCoverage < brokers.length && (
                     <dd className="broker-overview-legend-detail">
-                      <small>{t('brokerOverview.coverage', { available: totals.count, total: brokers.length })}</small>
+                      <small>{t('brokerOverview.coverage', { available: diskCoverage, total: brokers.length })}</small>
                     </dd>
                   )}
                 </div>
@@ -193,7 +196,7 @@ export default function BrokersPanel({ data, loading = false }: BrokersPanelProp
                 const status = statusOf(broker);
                 const statusLabel = t('brokerStatus.' + status);
                 const address = broker.address?.trim() || String(broker.id);
-                const values = [hasValue(broker.cpu) ? broker.cpu : null, null, disk ? disk.used / disk.total * 100 : null];
+                const values = [hasValue(broker.cpu) ? broker.cpu : null, hasValue(broker.memory) && hasValue(broker.memoryTotal) && broker.memoryTotal > 0 ? broker.memory / broker.memoryTotal * 100 : null, disk ? disk.used / disk.total * 100 : null];
                 return (
                   <tr key={broker.id}>
                     <th scope="row">
@@ -207,7 +210,9 @@ export default function BrokersPanel({ data, loading = false }: BrokersPanelProp
                     {metrics.map(({ key }, index) => {
                       const value = values[index];
                       return <td key={key} className={'broker-metric-' + key}
-                        title={key === 'disk' ? (disk ? volume(disk.used, disk.total) : t('brokerResources.diskUnavailable'))
+                        title={key === 'disk' ? (disk ? [t('monitoring.' + disk.source), volume(disk.used, disk.total),
+                          ...(disk.available === null ? [] : [t('monitoring.diskAvailable', { size: number(disk.available) })])].join(' · ')
+                          : t('brokerResources.diskUnavailable'))
                           : value === null && key === 'cpu' ? t('brokerResources.cpuUnavailable') : undefined}>
                         <span className={value === null ? 'broker-overview-meter is-unavailable' : 'broker-overview-meter'}>
                           {value !== null && <span className="broker-overview-meter-track" aria-hidden="true">

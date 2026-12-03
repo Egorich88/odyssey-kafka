@@ -10,6 +10,7 @@ import (
 )
 
 var errKafkaAddress = errors.New("адрес Kafka запрещён серверной политикой")
+var errKafkaResolution = errors.New("не удалось разрешить сетевой адрес")
 
 type kafkaAddressPolicy struct {
 	networks []*net.IPNet
@@ -100,7 +101,13 @@ func (p *kafkaAddressPolicy) DialContext(ctx context.Context, network, address s
 	}
 	host, port, _ := net.SplitHostPort(address)
 	ips, err := p.lookup(ctx, host)
-	if err != nil || len(ips) == 0 || len(ips) > 32 {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil || len(ips) == 0 {
+		return nil, errKafkaResolution
+	}
+	if len(ips) > 32 {
 		return nil, errKafkaAddress
 	}
 	for _, ip := range ips {
@@ -110,10 +117,15 @@ func (p *kafkaAddressPolicy) DialContext(ctx context.Context, network, address s
 	}
 	allRefused := true
 	var lastRefused error
+	var timeout error
 	for _, ip := range ips {
 		conn, err := p.dial(ctx, network, net.JoinHostPort(ip.IP.String(), port))
 		if err == nil {
 			return conn, nil
+		}
+		var netError net.Error
+		if errors.As(err, &netError) && netError.Timeout() {
+			timeout = err
 		}
 		if observedBrokerStatus(nil, err) != brokerOffline {
 			allRefused = false
@@ -124,6 +136,12 @@ func (p *kafkaAddressPolicy) DialContext(ctx context.Context, network, address s
 			allRefused = false
 			break
 		}
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if timeout != nil {
+		return nil, timeout
 	}
 	if allRefused && lastRefused != nil {
 		return nil, lastRefused

@@ -25,13 +25,18 @@ export default function HttpsSettings() {
   }, []);
   if (!project) return null;
   const date = receipt && new Date(receipt.expires);
-  return <section className="settings-block"><div className="settings-block-info">
-    <h3>{t('https.security')}</h3>
-    <p>{receipt ? t('https.details', { type: t('https.' + receipt.type), expires: date && Number.isFinite(date.getTime()) ? date.toLocaleDateString(i18n.language) : '—' }) : t('https.legacy')}</p>
+  return <section className="settings-block https-settings">
+    <div className="settings-block-info">
+      <h3>{t('https.security')}</h3>
+      <p>{receipt ? t('https.details', { type: t('https.' + receipt.type), expires: date && Number.isFinite(date.getTime()) ? date.toLocaleDateString(i18n.language) : '—' }) : t('https.legacy')}</p>
+    </div>
     <div className="version-update-actions">
       <button className="settings-action-button" type="button" onClick={() => setAction('replace')}>{t('https.replace')}</button>
       {receipt?.type !== 'custom' && <button className="settings-action-button" type="button" onClick={() => setAction('renew')}>{t('https.renew')}</button>}
     </div>
-    {action && <div role="status"><p>{t('https.localAction')}</p><code style={{overflowWrap:'anywhere'}}>python3 docker/https_setup.py --project {project} {action === 'replace' ? '--mode custom --cert /path/to/fullchain.pem --key /path/to/key.pem' : '--renew'}</code></div>}
-  </div></section>;
+    {action && <div className="https-settings-instructions settings-block-info" role="status">
+      <p>{t('https.localAction')}</p>
+      <code>python3 docker/https_setup.py --project {project} {action === 'replace' ? '--mode custom --cert /path/to/fullchain.pem --key /path/to/key.pem' : '--renew'}</code>
+    </div>}
+  </section>;
 }

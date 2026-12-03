@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCluster } from '../contexts/ClusterContext';
 import { useClusterHealth } from '../contexts/ClusterHealthContext';
+import { useDashboardControls } from '../contexts/DashboardControlsContext';
+import { useMonitorHistory } from './brokers/monitorHistory';
 import { BrokerDistribution, BrokerLatency, BrokerMetrics, BrokerSummary } from './brokers/components/BrokerAnalytics';
 import { BrokerTopology } from './brokers/components/BrokerTopology';
 import { BrokerDrawer, Drawer } from './brokers/components/BrokerDrawer';
@@ -13,6 +15,8 @@ import './brokers/styles.css';
 
 function BrokersWorkspace({ profile, snapshot, stale }: { profile: BrokerProfile; snapshot: BrokerSnapshot; stale: boolean }) {
   const { t } = useTranslation();
+  const { timeRange } = useDashboardControls();
+  const history = useMonitorHistory(profile);
   const [selection, setSelection] = useState<{ brokerId: number } | { topic: string } | null>(null);
   const brokers = useMemo(() => [...(snapshot.brokers ?? [])].sort((a, b) => a.id - b.id), [snapshot.brokers]);
   const { topics, urpByBroker } = useMemo(() => partitionDistribution(snapshot.assignments ?? []), [snapshot.assignments]);
@@ -27,18 +31,19 @@ function BrokersWorkspace({ profile, snapshot, stale }: { profile: BrokerProfile
     {stale && <p className="brokers-stale" role="status">{t('brokersPage.stale')}</p>}
     <BrokerSummary snapshot={snapshot} brokers={brokers} />
     <div className="brokers-page-grid">
-      <div className="brokers-page-column">
+      <div className="brokers-page-column brokers-page-column--inventory">
         <BrokerTopology snapshot={snapshot} brokers={brokers} urpByBroker={urpByBroker} selected={brokerId} onSelect={selectBroker} />
-        <BrokerMetrics brokers={brokers} stale={stale} />
+        <BrokerInventory snapshot={snapshot} brokers={brokers} topics={topics} urpByBroker={urpByBroker} selected={brokerId}
+          onBroker={selectBroker} onTopic={name => setSelection({ topic: name })} />
       </div>
-      <div className="brokers-page-column">
+      <div className="brokers-page-column brokers-page-column--metrics">
+        <BrokerMetrics brokers={brokers} stale={stale} history={history} range={timeRange} />
         <BrokerDistribution brokers={brokers} available={Boolean(snapshot.brokerCountsComplete)} selected={brokerId} onSelect={selectBroker} />
         <BrokerLatency />
       </div>
     </div>
-    <BrokerInventory snapshot={snapshot} brokers={brokers} topics={topics} urpByBroker={urpByBroker} selected={brokerId}
-      onBroker={selectBroker} onTopic={name => setSelection({ topic: name })} />
-    {broker && <BrokerDrawer key={broker.id} snapshot={snapshot} broker={broker} profile={profile} onClose={close} />}
+    {broker && <BrokerDrawer key={broker.id} snapshot={snapshot} broker={broker} profile={profile}
+      history={history} range={timeRange} onClose={close} />}
     {topic && <Drawer key={topic} title={topic} onClose={close}>
       <PartitionTable rows={snapshot.assignments?.filter(row => row.topic === topic)} partial={snapshot.assignmentsPartial} />
     </Drawer>}
