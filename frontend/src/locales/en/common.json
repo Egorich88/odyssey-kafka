@@ -1,5 +1,14 @@
 {
   "jmx": {
+    "savedOk": "JMX settings saved. Test the connection in the broker row.",
+    "needTarget": "Select Add broker and enter its ID and address.",
+    "badTimeout": "The timeout must be shorter than the polling interval.",
+    "needKey": "Select the private key for the client certificate.",
+    "needCert": "Add the client certificate for the selected key.",
+    "badKey": "Select a PKCS#8 PEM key file up to 32 KiB with a BEGIN PRIVATE KEY header.",
+    "duplicateId": "Each broker needs a unique ID.",
+    "conflict": "The profile has changed. Reopen settings.",
+    "invalid": "Settings were not saved. Check the PEM certificates, matching client key and permitted JMX addresses and ports.",
     "stale": "Measurements are stale",
     "pending": "Awaiting poll",
     "title": "Kafka and JVM monitoring over JMX",
