@@ -60,5 +60,6 @@ nav:
       - Docker и хранилище: docker-owner.md
       - Миграция: security-owner-migration.md
   - Руководство: guide.md
+  - Мониторинг JMX: jmx.md
   - Архитектура: architecture.md
   - Что нового: whats-new.md

@@ -1,0 +1,15 @@
+# Подключается как дополнительный файл Compose только для тестового сервиса kafka.
+services:
+  kafka:
+    environment:
+      KAFKA_JMX_OPTS: >-
+        -Dcom.sun.management.jmxremote
+        -Dcom.sun.management.config.file=/etc/odyssey-jmx/management.properties
+        -Djava.rmi.server.hostname=${ODYSSEY_LAB_JMX_HOST:?Set the broker hostname listed in its JMX certificate}
+    volumes:
+      - type: bind
+        source: ${ODYSSEY_LAB_JMX_DIR:?Set the directory containing private JMX configuration}
+        target: /etc/odyssey-jmx
+        read_only: true
+        bind:
+          create_host_path: false

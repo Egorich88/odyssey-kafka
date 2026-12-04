@@ -165,6 +165,7 @@ export default function Settings() {
 
         <HttpsSettings />
         <MonitoringSettings />
+        <JmxSettings />
         <div className="settings-block version-settings-block">
           <div className="settings-block-info">
             <h3>{odysseyI18n.t('interface.versionUpdates')}</h3>
@@ -201,3 +202,4 @@ export default function Settings() {
     </div>
   );
 }
+import JmxSettings from '../security/JmxSettings';

@@ -79,6 +79,9 @@ jobs:
           cache: false
 
       - name: Запустить тесты backend
+        run: PATH="$JAVA_HOME_21_X64/bin:$PATH" python3 jmx/test_transport.py
+
+      - name: Запустить тесты Go
         run: go test ./...
 
       - name: Выполнить статический анализ Go

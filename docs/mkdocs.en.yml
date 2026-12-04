@@ -26,5 +26,6 @@ nav:
   - Home: index.md
   - Installation and security: getting-started.md
   - User guide: guide.md
+  - JMX monitoring: jmx.md
   - Architecture: architecture.md
   - What's New: whats-new.md

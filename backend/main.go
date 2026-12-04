@@ -100,6 +100,14 @@ func main() {
 		log.Fatal("Некорректная серверная политика SSH-адресов")
 	}
 	monitor := &monitorService{store: owner.store, auth: owner, policy: monitorPolicy, profiles: make(map[string]map[int32]*monitorSeries)}
+	monitor.jmxPolicy, err = newKafkaAddressPolicy(os.Getenv("ODYSSEY_JMX_ALLOWED_NETWORKS"), os.Getenv("ODYSSEY_JMX_ALLOWED_PORTS"))
+	if err != nil {
+		log.Fatal("Некорректная серверная политика JMX-адресов")
+	}
+	http.HandleFunc("/api/monitoring/jmx", monitor.serveJMX)
+	monitor.jmx = newJMXRuntime()
+	http.HandleFunc("/api/monitoring/jmx/history", monitor.serveJMX)
+	go monitor.pollJMX(context.Background())
 	activeMonitor = monitor
 	http.Handle("/api/monitoring/ssh", monitor)
 	go monitor.poll(context.Background())

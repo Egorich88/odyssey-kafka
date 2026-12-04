@@ -17,6 +17,7 @@ type storedKafkaProfile struct {
 	Revision     uint64           `json:"revision"`
 	MigrationKey string           `json:"migrationKey,omitempty"`
 	Monitor      *monitorSettings `json:"monitor,omitempty"`
+	JMX          *jmxSettings     `json:"jmx,omitempty"`
 	Config       kafkaAuthConfig  `json:"config"`
 }
 
@@ -122,6 +123,7 @@ func (s *ownerStore) putProfile(p storedKafkaProfile, create bool) (storedKafkaP
 		p.Revision++
 		p.MigrationKey = old.MigrationKey
 		p.Monitor = old.Monitor
+		p.JMX = old.JMX
 	}
 	profiles[p.ID] = p
 	next := s.data

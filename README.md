@@ -5,6 +5,8 @@
 
 **Русский** | [English](README_ENG.md)
 
+[Мониторинг Kafka и JVM через JMX](docs/jmx.md) входит в опциональный вариант backend Open Source Core.
+
 ## Docker Hub Statistics
 
 ![ODYSSEY Docker Hub Statistics](https://raw.githubusercontent.com/Egorich88/odyssey-kafka/main/.github/assets/dockerhub-card.svg)

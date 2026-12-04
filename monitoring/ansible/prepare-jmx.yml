@@ -1,0 +1,61 @@
+---
+- name: Подготовить защищённый JMX для лабораторных брокеров
+  hosts: kafka
+  serial: 1
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Проверить индивидуальные настройки брокера
+      ansible.builtin.assert:
+        that:
+          - odyssey_jmx_dns is defined and odyssey_jmx_dns is match('^[A-Za-z0-9][A-Za-z0-9.-]*$')
+          - odyssey_jmx_service is defined and odyssey_jmx_service is match('^[A-Za-z0-9_@.-]+[.]service$')
+          - odyssey_jmx_user is defined and odyssey_jmx_user != 'root'
+          - odyssey_jmx_group is defined
+          - odyssey_jmx_credentials_dir is defined
+
+    - name: Подготовить каталог с доступом только для службы Kafka и администратора
+      ansible.builtin.file:
+        path: /etc/odyssey-jmx
+        state: directory
+        owner: root
+        group: "{{ odyssey_jmx_group }}"
+        mode: "0750"
+
+    - name: Установить политику чтения и параметры TLS
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../jmx/{{ item }}"
+        dest: "/etc/odyssey-jmx/{{ item }}"
+        owner: root
+        group: "{{ odyssey_jmx_group }}"
+        mode: "0640"
+      loop: [management.properties, jmxremote.access]
+
+    - name: Установить индивидуальные учётные данные и хранилища JMX
+      ansible.builtin.copy:
+        src: "{{ odyssey_jmx_credentials_dir }}/{{ inventory_hostname }}/{{ item }}"
+        dest: "/etc/odyssey-jmx/{{ item }}"
+        owner: "{{ odyssey_jmx_user }}"
+        mode: "0400"
+      no_log: true
+      diff: false
+      loop: [jmxremote.password, ssl.properties, server.p12, trust.p12]
+
+    - name: Создать каталог дополнений systemd
+      ansible.builtin.file:
+        path: "/etc/systemd/system/{{ odyssey_jmx_service }}.d"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Подготовить настройки для следующего согласованного запуска Kafka
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ odyssey_jmx_service }}.d/50-odyssey-jmx.conf"
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Service]
+          Environment="KAFKA_JMX_OPTS=-Dcom.sun.management.jmxremote -Dcom.sun.management.config.file=/etc/odyssey-jmx/management.properties -Djava.rmi.server.hostname={{ odyssey_jmx_dns }}"

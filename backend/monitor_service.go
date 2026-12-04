@@ -176,6 +176,8 @@ type monitorService struct {
 	store        *ownerStore
 	auth         *ownerAuth
 	policy       *kafkaAddressPolicy
+	jmxPolicy    *kafkaAddressPolicy
+	jmx          jmxRuntime
 	mu           sync.Mutex
 	profiles     map[string]map[int32]*monitorSeries
 }
@@ -495,6 +497,26 @@ func (m *monitorService) stopOld(id string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	current, exists := m.store.profile(id)
+	for key, jobs := range m.jmx.jobs {
+		if strings.HasPrefix(key, id+":") && (!exists || key != profileKey(current)) {
+			for _, job := range jobs {
+				if job.cancel != nil {
+					job.cancel()
+				}
+			}
+			delete(m.jmx.jobs, key)
+		}
+	}
+	history := m.jmx.history[:0]
+	for _, record := range m.jmx.history {
+		if strings.HasPrefix(record.key, id+":") && (!exists || record.key != profileKey(current)) {
+			m.jmx.size -= len(record.point.Values)
+		} else {
+			history = append(history, record)
+		}
+	}
+	clear(m.jmx.history[len(history):])
+	m.jmx.history = history
 	for key, brokers := range m.profiles {
 		if !strings.HasPrefix(key, id+":") || (exists && key == profileKey(current)) {
 			continue
