@@ -18,6 +18,7 @@ const { cluster, dashboard } = vi.hoisted(() => ({
 }));
 
 vi.mock('axios', () => ({ default: { get: vi.fn() } }));
+vi.mock('../security/ownerSession', () => ({ ownerFetch: vi.fn() }));
 vi.mock('../contexts/ClusterContext', () => ({
   useCluster: () => ({ currentCluster: cluster }),
 }));

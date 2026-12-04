@@ -83,9 +83,9 @@ const TopicsTooltip = ({ active, payload, label }) => {
 // Цвет закреплён за именем топика, а не за его позицией в ответе API.
 const getTopicColor = (topic: string, _index?: number) => getStableTopicColor(topic);
 
-interface TopicsPanelProps { timeRange?: string; refreshKey: number; hoverTime?: number | null; onHoverTime?: (value: number | null) => void; }
+interface TopicsPanelProps { jmxPoints?: TopicPoint[]; timeRange?: string; refreshKey: number; hoverTime?: number | null; onHoverTime?: (value: number | null) => void; }
 
-export default function TopicsPanel({ timeRange = '15m', refreshKey, hoverTime = null, onHoverTime = () => {} }: TopicsPanelProps): JSX.Element {
+export default function TopicsPanel({ jmxPoints, timeRange = '15m', refreshKey, hoverTime = null, onHoverTime = () => {} }: TopicsPanelProps): JSX.Element {
   useInterfaceLanguage();
   const { currentCluster } = useCluster();
 
@@ -98,13 +98,14 @@ export default function TopicsPanel({ timeRange = '15m', refreshKey, hoverTime =
   // -------------------------------------------------------------------------
   // Загрузка данных с бэкенда с учётом периода
   // -------------------------------------------------------------------------
-  const loadTopicsData = async () => {
+  const loadTopicsData = async (signal:AbortSignal) => {
     if (!currentCluster) return;
     setLoading(true);
     try {
       const headers = { 'X-Kafka-Profile-ID': currentCluster.id };
-      const response = await axios.get(`/api/overview/topics-throughput?range=${timeRange}`, { headers });
-      const points = response.data.points || [];
+      const query=timeRange.startsWith('from=') ? timeRange : 'range='+timeRange;
+      const points = jmxPoints?.length ? jmxPoints : (await axios.get(`/api/overview/topics-throughput?${query}`, { headers,signal })).data.points || [];
+      if(signal.aborted) return;
 
       // Защита от отрицательных значений (обрезаем до нуля)
       const safePoints = points.map(p => ({
@@ -129,19 +130,22 @@ export default function TopicsPanel({ timeRange = '15m', refreshKey, hoverTime =
       // Если активные есть – показываем их, иначе – все топики (но легенда будет пуста)
       setVisibleTopics(activeTopics.length > 0 ? activeTopics : []);
     } catch (err) {
+      if(signal.aborted) return;
       console.error('Ошибка загрузки данных топиков:', err);
       setRawData([]);
       setAllTopics([]);
       setVisibleTopics([]);
     } finally {
-      setLoading(false);
+      if(!signal.aborted) setLoading(false);
     }
   };
 
   // Перезагружаем при смене кластера или периода
   useEffect(() => {
-    loadTopicsData();
-  }, [currentCluster, timeRange, refreshKey]);
+    const controller=new AbortController();
+    void loadTopicsData(controller.signal);
+    return ()=>controller.abort();
+  }, [currentCluster, timeRange, refreshKey,jmxPoints]);
 
   // -------------------------------------------------------------------------
   // Преобразование данных для Recharts
@@ -228,7 +232,7 @@ export default function TopicsPanel({ timeRange = '15m', refreshKey, hoverTime =
                       <FiBarChart2 aria-hidden="true" />
                       <PanelInfo
                           title={odysseyI18n.t('interface.topicThroughput')}
-                          description={odysseyI18n.t('interface.messageRatesByKafkaTopicForTheSelected')}
+                          description={odysseyI18n.t(jmxPoints?.length?'jmx.topicHint':'interface.messageRatesByKafkaTopicForTheSelected')}
                       />
 
                       <span> {odysseyI18n.t('interface.topicThroughput')} </span>
@@ -249,7 +253,7 @@ export default function TopicsPanel({ timeRange = '15m', refreshKey, hoverTime =
             <FiBarChart2 aria-hidden="true" />
             <PanelInfo
               title={odysseyI18n.t('interface.topicThroughput')}
-              description={odysseyI18n.t('interface.messageRatesByKafkaTopicForTheSelected')}
+              description={odysseyI18n.t(jmxPoints?.length?'jmx.topicHint':'interface.messageRatesByKafkaTopicForTheSelected')}
             />
 
             <span> {odysseyI18n.t('interface.topicThroughput')} </span>
@@ -271,7 +275,7 @@ export default function TopicsPanel({ timeRange = '15m', refreshKey, hoverTime =
           <FiBarChart2 aria-hidden="true" />
           <PanelInfo
             title={odysseyI18n.t('interface.topicThroughput')}
-            description={odysseyI18n.t('interface.messageRatesByKafkaTopicForTheSelected')}
+            description={odysseyI18n.t(jmxPoints?.length?'jmx.topicHint':'interface.messageRatesByKafkaTopicForTheSelected')}
           />
 
           <span> {odysseyI18n.t('interface.topicThroughput')} </span>

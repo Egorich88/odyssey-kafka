@@ -38,7 +38,7 @@ import (
 )
 
 const (
-	defaultOdysseyVersion = "4.3.9"
+	defaultOdysseyVersion = "4.4.0"
 	releaseAPIURL         = "https://api.github.com/repos/Egorich88/odyssey-kafka/releases/latest"
 )
 

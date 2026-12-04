@@ -1,0 +1,10 @@
+# Выбор варианта с JMX затрагивает только backend. Для опубликованной версии используйте --no-build.
+services:
+  backend-service:
+    image: ${ODYSSEY_JMX_IMAGE:-egorich27/kafka-control-backend:v4.4.0-jmx}
+    build:
+      context: ./backend
+      target: jmx
+    environment:
+      ODYSSEY_JMX_ALLOWED_NETWORKS: ${ODYSSEY_JMX_ALLOWED_NETWORKS:-}
+      ODYSSEY_JMX_ALLOWED_PORTS: ${ODYSSEY_JMX_ALLOWED_PORTS:-}

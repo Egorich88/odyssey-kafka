@@ -23,7 +23,8 @@ import { useTranslation as useInterfaceLanguage } from 'react-i18next';
  * и не должна выбрасывать пользователя на экран ошибки.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { jmxBuckets, useJmxHistory } from './brokers/jmx';
 import axios from 'axios';
 import OdysseyTooltip from '../components/common/OdysseyTooltip';
 import { FiBookOpen, FiGithub } from 'react-icons/fi';
@@ -73,6 +74,12 @@ export default function Overview(): JSX.Element {
   // Ключ обновления: меняется после каждой успешной загрузки,
   // заставляя дочерние панели перезапросить свои данные.
   const [refreshKey, setRefreshKey] = useState(0);
+  const jmx = useJmxHistory(currentCluster, timeRange, refreshKey);
+  const buckets = useMemo(()=>jmxBuckets(jmx),[jmx]);
+  const jmxIO = buckets.some(b=>b.covered>0);
+  const topicSamples = useMemo(()=>buckets.flatMap(b=>[...b.topics].map(([topic,value])=>({
+    time:b.time,timestamp:b.timestamp,topic,value
+  }))),[buckets]);
   const [clusterHealthById, setClusterHealthById] = useState(
     () => new Map<string, { profile: typeof currentCluster; data: any }>()
   );
@@ -271,10 +278,10 @@ export default function Overview(): JSX.Element {
       {/* Третий ряд: общая пропускная способность шире панели топиков. */}
       <div className="dashboard-row dashboard-row-top">
         <div className="panel-throughput">
-          <ThroughputPanel data={throughputData} hoverTime={hoverTime} onHoverTime={setHoverTime} />
+          <ThroughputPanel data={jmxIO ? buckets : throughputData} jmx={jmxIO} hoverTime={hoverTime} onHoverTime={setHoverTime} />
         </div>
         <div className="panel-topics">
-          <TopicsPanel timeRange={panelTimeRange} refreshKey={refreshKey} hoverTime={hoverTime} onHoverTime={setHoverTime} />
+          <TopicsPanel key={currentCluster?.id+':'+currentCluster?.revision} jmxPoints={topicSamples} timeRange={panelTimeRange} refreshKey={refreshKey} hoverTime={hoverTime} onHoverTime={setHoverTime} />
         </div>
       </div>
 

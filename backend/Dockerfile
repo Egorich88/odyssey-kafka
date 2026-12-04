@@ -33,7 +33,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
 # СТЕЙДЖ 2: МИНИМАЛЬНЫЙ ФИНАЛЬНЫЙ ОБРАЗ
 # ==========================================
 # Фиксируем стабильную ветку Alpine. Не используем :latest, чтобы избежать внезапных поломок.
-FROM alpine:3.20
+FROM alpine:3.20 AS core
 
 # Устанавливаем корневые сертификаты (для HTTPS/TLS) и данные временных зон
 RUN apk add --no-cache ca-certificates tzdata curl
@@ -59,3 +59,20 @@ LABEL org.opencontainers.image.licenses="Apache-2.0" \
 
 # Запуск приложения
 CMD ["kafka-backend"]
+
+FROM eclipse-temurin:21-jdk-jammy AS jmx-classes
+COPY jmx/*.java /src/
+RUN javac --release 21 -d /classes /src/*.java
+
+FROM eclipse-temurin:21-jre-jammy AS jmx
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY --from=core /usr/local/bin/kafka-backend /usr/local/bin/kafka-backend
+COPY --from=core /usr/local/bin/owner-storage-init /usr/local/bin/owner-storage-init
+COPY --from=jmx-classes /classes /opt/odyssey/jmx
+USER 1001:1001
+EXPOSE 8080
+ENTRYPOINT []
+CMD ["kafka-backend"]
+
+# Обычные сборки без --target по-прежнему выпускают Go-образ.
+FROM core AS standard

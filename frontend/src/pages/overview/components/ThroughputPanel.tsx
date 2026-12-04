@@ -38,7 +38,7 @@ import {
   ReferenceLine
 } from 'recharts';
 
-function ThroughputTooltip({ active, payload, label }) {
+function ThroughputTooltip({ active=false, payload=[], label=0, jmx=false }) {
   useInterfaceLanguage();
   if (!active || !payload || !payload.length) return null;
 
@@ -49,18 +49,18 @@ function ThroughputTooltip({ active, payload, label }) {
     <div className="throughput-tooltip">
       <div className="throughput-tooltip-title">{odysseyI18n.t('interface.time2')} {new Date(Number(label)).toLocaleTimeString(odysseyI18n.language)}</div>
       {incomingItem && (
-        <div className="throughput-tooltip-row" style={{ color: '#3b82f6' }}> {odysseyI18n.t('interface.incomingMessages')} <strong>{incomingItem.value} msg/s</strong>
+        <div className="throughput-tooltip-row" style={{ color: '#3b82f6' }}> {odysseyI18n.t(jmx?'interface.incoming':'interface.incomingMessages')} <strong>{incomingItem.value} {jmx?'B/s':'msg/s'}</strong>
         </div>
       )}
       {outgoingItem && (
-        <div className="throughput-tooltip-row" style={{ color: '#8b5cf6' }}> {odysseyI18n.t('interface.outgoingMessages')} <strong>{outgoingItem.value} msg/s</strong>
+        <div className="throughput-tooltip-row" style={{ color: '#8b5cf6' }}> {odysseyI18n.t(jmx?'interface.outgoing':'interface.outgoingMessages')} <strong>{outgoingItem.value} {jmx?'B/s':'msg/s'}</strong>
         </div>
       )}
     </div>
   );
 }
 
-export default function ThroughputPanel({ data, hoverTime, onHoverTime }) {
+export default function ThroughputPanel({ data, hoverTime, onHoverTime, jmx=false }) {
   useInterfaceLanguage();
   const [showIncoming, setShowIncoming] = useState(true);
   const [showOutgoing, setShowOutgoing] = useState(true);
@@ -99,16 +99,16 @@ export default function ThroughputPanel({ data, hoverTime, onHoverTime }) {
               <FiActivity aria-hidden="true" />
               <PanelInfo
                   title={odysseyI18n.t('interface.clusterThroughput')}
-                  description={odysseyI18n.t('interface.messageRatesOverTimeIncomingAndOutgoingRates')}
+                  description={odysseyI18n.t(jmx?'jmx.ioHint':'interface.messageRatesOverTimeIncomingAndOutgoingRates')}
               />
 
-              <span> {odysseyI18n.t('interface.clusterThroughput')} </span>
+              <span> {odysseyI18n.t('interface.clusterThroughput')} {jmx && <small>JMX · {odysseyI18n.t('jmx.covered',{count:latestPoint?.covered ?? 0})}</small>}</span>
           </div>
 
           <div className="throughput-current-values">
-          <span className="incoming-value"> {odysseyI18n.t('interface.incoming')} {latestPoint?.incoming?.toFixed(1) ?? 0} msg/s
+          <span className="incoming-value"> {odysseyI18n.t('interface.incoming')} {latestPoint?.incoming?.toFixed(1) ?? '—'} {jmx?'B/s':'msg/s'}
           </span>
-          <span className="outgoing-value"> {odysseyI18n.t('interface.outgoing')} {latestPoint?.outgoing?.toFixed(1) ?? 0} msg/s
+          <span className="outgoing-value"> {odysseyI18n.t('interface.outgoing')} {latestPoint?.outgoing?.toFixed(1) ?? '—'} {jmx?'B/s':'msg/s'}
           </span>
         </div>
 
@@ -158,7 +158,7 @@ export default function ThroughputPanel({ data, hoverTime, onHoverTime }) {
 
             {hasData && (
               <Tooltip
-                content={<ThroughputTooltip />}
+                content={<ThroughputTooltip jmx={jmx} />}
                 cursor={{ stroke: '#3b82f6', strokeWidth: 1, strokeDasharray: '4 4' }}
               />
             )}
@@ -167,7 +167,7 @@ export default function ThroughputPanel({ data, hoverTime, onHoverTime }) {
               <Line
                 type="monotone"
                 dataKey="incoming"
-                name={odysseyI18n.t('interface.incomingMessages2')}
+                name={odysseyI18n.t(jmx?'interface.incoming':'interface.incomingMessages2')}
                 stroke="#3b82f6"
                 strokeWidth={2}
                 dot={false}
@@ -181,7 +181,7 @@ export default function ThroughputPanel({ data, hoverTime, onHoverTime }) {
               <Line
                 type="monotone"
                 dataKey="outgoing"
-                name={odysseyI18n.t('interface.outgoingMessages2')}
+                name={odysseyI18n.t(jmx?'interface.outgoing':'interface.outgoingMessages2')}
                 stroke="#8b5cf6"
                 strokeWidth={2}
                 dot={false}

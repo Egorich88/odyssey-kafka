@@ -4,6 +4,7 @@ import { useCluster } from '../contexts/ClusterContext';
 import { useClusterHealth } from '../contexts/ClusterHealthContext';
 import { useDashboardControls } from '../contexts/DashboardControlsContext';
 import { useMonitorHistory } from './brokers/monitorHistory';
+import { useJmxHistory } from './brokers/jmx';
 import { BrokerDistribution, BrokerLatency, BrokerMetrics, BrokerSummary } from './brokers/components/BrokerAnalytics';
 import { BrokerTopology } from './brokers/components/BrokerTopology';
 import { BrokerDrawer, Drawer } from './brokers/components/BrokerDrawer';
@@ -17,6 +18,7 @@ function BrokersWorkspace({ profile, snapshot, stale }: { profile: BrokerProfile
   const { t } = useTranslation();
   const { timeRange } = useDashboardControls();
   const history = useMonitorHistory(profile);
+  const jmx = useJmxHistory(profile, timeRange, snapshot);
   const [selection, setSelection] = useState<{ brokerId: number } | { topic: string } | null>(null);
   const brokers = useMemo(() => [...(snapshot.brokers ?? [])].sort((a, b) => a.id - b.id), [snapshot.brokers]);
   const { topics, urpByBroker } = useMemo(() => partitionDistribution(snapshot.assignments ?? []), [snapshot.assignments]);
@@ -39,11 +41,11 @@ function BrokersWorkspace({ profile, snapshot, stale }: { profile: BrokerProfile
       <div className="brokers-page-column brokers-page-column--metrics">
         <BrokerMetrics brokers={brokers} stale={stale} history={history} range={timeRange} />
         <BrokerDistribution brokers={brokers} available={Boolean(snapshot.brokerCountsComplete)} selected={brokerId} onSelect={selectBroker} />
-        <BrokerLatency />
+        <BrokerLatency samples={jmx} />
       </div>
     </div>
     {broker && <BrokerDrawer key={broker.id} snapshot={snapshot} broker={broker} profile={profile}
-      history={history} range={timeRange} onClose={close} />}
+      history={history} jmx={jmx} range={timeRange} onClose={close} />}
     {topic && <Drawer key={topic} title={topic} onClose={close}>
       <PartitionTable rows={snapshot.assignments?.filter(row => row.topic === topic)} partial={snapshot.assignmentsPartial} />
     </Drawer>}

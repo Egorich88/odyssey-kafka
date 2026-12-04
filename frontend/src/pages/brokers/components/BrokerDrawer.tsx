@@ -46,8 +46,8 @@ export function Drawer({ title, subtitle, onClose, children }: { title: string; 
   </dialog>;
 }
 
-export function BrokerDrawer({ snapshot, broker, profile, history, range, onClose }: {
-  snapshot: BrokerSnapshot; broker: Broker; profile: BrokerProfile; history: MonitorHistory; range: TimeRange; onClose: () => void;
+export function BrokerDrawer({ snapshot, broker, profile, history, jmx = [], range, onClose }: {
+  snapshot: BrokerSnapshot; broker: Broker; profile: BrokerProfile; history: MonitorHistory; jmx?: JmxSample[]; range: TimeRange; onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const [tab, setTab] = useState<'overview' | 'metrics' | 'partitions' | 'config'>('overview');
@@ -107,7 +107,7 @@ export function BrokerDrawer({ snapshot, broker, profile, history, range, onClos
         </li>)}</ul> : <p className="brokers-empty">{t(events === undefined ? 'brokersPage.loading' : events === null ? 'brokersPage.missing' : 'brokersPage.noEvents')}</p>}
       </section>
     </>}
-    {tab === 'metrics' && <BrokerHistory brokerId={broker.id} history={history} range={range} />}
+    {tab === 'metrics' && <><BrokerHistory brokerId={broker.id} history={history} range={range} /><JmxMetrics brokerId={broker.id} samples={jmx} /></>}
     {tab === 'partitions' && <PartitionTable rows={assign} partial={snapshot.assignmentsPartial} />}
     {tab === 'config' && (config && Object.keys(config).length
       ? <dl className="brokers-detail-fields">{Object.entries<string>(config).sort(([a], [b]) => a.localeCompare(b)).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
@@ -139,3 +139,5 @@ function BrokerHistory({ brokerId, history, range }: { brokerId: number; history
     </div>
   </section>;
 }
+import JmxMetrics from './JmxMetrics';
+import type { JmxSample } from '../jmx';

@@ -121,6 +121,16 @@ jobs:
           cache-to: type=gha,mode=max
 
       # ---- FRONTEND ----
+      - name: Опубликовать опциональный backend с JMX
+        uses: docker/build-push-action@v7
+        with:
+          context: ./backend
+          target: jmx
+          push: true
+          tags: ${{ env.DOCKER_IMAGE_BACKEND }}:${{ github.ref_name }}-jmx
+          cache-from: type=gha,scope=jmx
+          cache-to: type=gha,scope=jmx,mode=max
+
       - name: Extract metadata for frontend
         id: meta-frontend
         uses: docker/metadata-action@v6
@@ -159,7 +169,10 @@ jobs:
           fi
 
           RELEASE_TITLE="Release $CURRENT_TAG"
-          if [[ "$CURRENT_TAG" == v4.3.8 && -s docs/release-v4.3.8.md ]]; then
+          if [[ "$CURRENT_TAG" == v4.4.0 && -s docs/release-v4.4.0.md ]]; then
+            RELEASE_TITLE="Odyssey v4.4.0 — Расширенный мониторинг Kafka и JVM"
+            CHANGES="$(cat docs/release-v4.4.0.md)"
+          elif [[ "$CURRENT_TAG" == v4.3.8 && -s docs/release-v4.3.8.md ]]; then
             RELEASE_TITLE="v4.3.8 — Расширенный мониторинг и улучшение интерфейса"
             CHANGES="$(cat docs/release-v4.3.8.md)"
           elif [[ "$CURRENT_TAG" == v4.3.9 && -s docs/release-v4.3.9.md ]]; then

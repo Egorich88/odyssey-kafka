@@ -1,0 +1,3 @@
+- Добавлен опциональный JMX-вариант backend Open Source Core. Владелец настраивает read-only подключения с TLS или mTLS отдельно для каждого профиля Kafka.
+- Overview использует фактические скорости из Kafka MBeans. На странице брокеров появились задержки Produce и FetchConsumer и исторические показатели JVM и Kafka для выбранного брокера.
+- Добавлены примеры настройки RMI registry и сервера для Ubuntu и Docker. Обычный запуск Odyssey сохраняет поддержку Kafka API и SSH без Java.

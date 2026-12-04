@@ -248,12 +248,22 @@ export function BrokerMetrics({ brokers, stale, history, range }: { brokers: Bro
   </BrokerPanel>;
 }
 
-export function BrokerLatency() {
-  const { t } = useTranslation();
-  return <BrokerPanel title={t('brokersPage.latency')} description={t('brokersPage.missingLatency')} icon={<FiActivity aria-hidden />} expandable={false}>
+export function BrokerLatency({samples=[]}: {samples?: JmxSample[]}) {
+  const { t, i18n } = useTranslation();
+  const points=jmxBuckets(samples);
+  const available=points.some(p=>p.produce!==null || p.fetch!==null);
+  return <BrokerPanel title={t('brokersPage.latency')} description={t('jmx.maxLatency')} icon={<FiActivity aria-hidden />}>
+    {available ? <ResponsiveContainer width="100%" height={190}><LineChart data={points}>
+      <XAxis dataKey="timestamp" type="number" domain={['dataMin','dataMax']} tickFormatter={n=>new Date(n).toLocaleTimeString(i18n.language)} />
+      <YAxis unit=" ms" /><Tooltip labelFormatter={n=>new Date(Number(n)).toLocaleString(i18n.language)} /><Legend />
+      <Line dataKey="produce" name="Produce p95 · max" stroke="var(--accent-color)" dot={false} isAnimationActive={false} />
+      <Line dataKey="fetch" name="FetchConsumer p95 · max" stroke="var(--chart-purple, #997bdc)" dot={false} isAnimationActive={false} />
+    </LineChart></ResponsiveContainer> :
     <div className="brokers-latency-empty">
-      <p>{t('brokersPage.missingLatency')}</p>
+      <p>{t('jmx.noSamples')}</p>
       <span>Produce p95 · Fetch p95</span>
-    </div>
+    </div>}
   </BrokerPanel>;
 }
+import { LineChart, Line, Tooltip, XAxis, YAxis, ResponsiveContainer, Legend } from 'recharts';
+import { jmxBuckets, type JmxSample } from '../jmx';
