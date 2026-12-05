@@ -73,7 +73,7 @@ jobs:
           echo "URL: ${RELEASE_URL}"
 
           gh api "repos/${REPO}/releases/tags/${TAG}" \
-            | python3 docs/render_releases.py --notification-tag "$TAG" > /tmp/changes.txt
+            | python3 docs/render_releases.py --notification-tag "$TAG" --notification-titles-dir /tmp > /tmp/changes.txt
           python3 -c 'from html import escape; import sys; sys.stdout.write(escape(sys.stdin.read()))' \
             < /tmp/changes.txt > /tmp/changes-telegram.txt
 
@@ -146,7 +146,7 @@ jobs:
           fi
 
           {
-            echo "🚀 **Новый релиз: ${TAG}**"
+            printf '🚀 **Новый релиз: %s**\n' "$(cat /tmp/max-title.txt)"
             echo
             echo "📝 **Что нового:**"
             cat /tmp/changes.txt
@@ -331,7 +331,7 @@ jobs:
               "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendPhoto" \
               -F "chat_id=${TELEGRAM_CHAT_ID}" \
               -F "photo=@${IMG_PATH}" \
-              -F "caption=🚀 <b>Новый релиз: ${TAG}</b>" \
+              --form-string "caption=🚀 <b>Новый релиз: $(cat /tmp/telegram-title.txt)</b>" \
               -F "parse_mode=HTML")
 
             echo "=== TELEGRAM PHOTO RESULT ==="
@@ -371,7 +371,7 @@ jobs:
             echo "No screenshot. Sending single Telegram message."
 
             {
-              echo "🚀 <b>Новый релиз: ${TAG}</b>"
+              printf '🚀 <b>Новый релиз: %s</b>\n' "$(cat /tmp/telegram-title.txt)"
               echo
               echo "📝 <b>Что нового:</b>"
               cat /tmp/changes-telegram.txt
