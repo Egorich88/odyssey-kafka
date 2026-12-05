@@ -1,6 +1,7 @@
 """Формирует историю опубликованных релизов только для сборки Pages."""
 
 import argparse
+from html import escape
 from datetime import date
 import json
 import os
@@ -18,6 +19,13 @@ DOCS = Path(__file__).resolve().parent
 def release_notes(body):
     return "\n".join(line for line in (body or "").splitlines()
                      if not MERGE_SUBJECT.match(line)).strip()
+
+
+def notification_title(release, tag):
+    name = " ".join((release.get("name") or "").split())
+    prefix = rf"^(?:(?:Odyssey|Release)\s+)?{re.escape(tag)}(?=$|[\s:—–-])"
+    description = re.sub(prefix, "", name, count=1, flags=re.I).lstrip(" :—–-")
+    return f"{tag} — {description}" if description else tag
 
 
 def notification_notes(release, tag):
@@ -85,9 +93,16 @@ if __name__ == "__main__":
     parser.add_argument("--fixture", type=Path)
     parser.add_argument("--output", type=Path, default=DOCS)
     parser.add_argument("--notification-tag")
+    parser.add_argument("--notification-titles-dir", type=Path)
     args = parser.parse_args()
     if args.notification_tag:
-        print(notification_notes(json.load(sys.stdin), args.notification_tag) or "- Изменения не указаны.")
+        release = json.load(sys.stdin)
+        print(notification_notes(release, args.notification_tag) or "- Изменения не указаны.")
+        if args.notification_titles_dir:
+            title = notification_title(release, args.notification_tag)
+            (args.notification_titles_dir / "telegram-title.txt").write_text(escape(title), encoding="utf-8")
+            markdown = re.sub(r"([\\`*_\[\]()~])", r"\\\1", title)
+            (args.notification_titles_dir / "max-title.txt").write_text(markdown, encoding="utf-8")
         sys.exit(0)
     repo = os.environ.get("GITHUB_REPOSITORY", "Egorich88/odyssey-kafka")
     releases = json.loads(args.fixture.read_text(encoding="utf-8")) if args.fixture else fetch_releases(repo, os.environ["GH_TOKEN"])
