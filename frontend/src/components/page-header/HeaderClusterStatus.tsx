@@ -31,6 +31,7 @@ export default function HeaderClusterStatus() {
   const versionTooltipId = useId();
   const statusTooltipId = useId();
   const uptimeTooltipId = useId();
+  if (!currentCluster) return null;
   const label = (key: string) => t('headerCluster.' + key);
   let state: keyof typeof STATUS_ICONS = 'unknown';
   if (!currentCluster) state = 'none';

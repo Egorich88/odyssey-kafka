@@ -4,6 +4,12 @@ export interface ServerProfile {
   id: string; name: string; brokers: string; authType: string; saslMechanism: string; revision: number;
 }
 
+export class ProfileMigrationUnavailable extends Error {
+  constructor(readonly reason: 'invalid' | 'session' | 'unavailable') {
+    super('Migration unavailable');
+  }
+}
+
 export class ProfileMigrationIncomplete extends Error {
   constructor(readonly migrated: number, readonly failed: number, readonly selectedServerId?: string) {
     super('Profile migration incomplete');
@@ -31,8 +37,10 @@ export function validServerProfile(value: unknown): value is ServerProfile {
 export async function migrateLegacyProfiles(storage: Storage, signal?: AbortSignal) {
   const raw = storage.getItem('kafka_clusters');
   if (!raw) return;
-  const records: unknown = JSON.parse(raw);
-  if (!Array.isArray(records)) throw new Error('Invalid legacy profiles');
+  let records: unknown;
+  try { records = JSON.parse(raw); }
+  catch { throw new ProfileMigrationUnavailable('invalid'); }
+  if (!Array.isArray(records)) throw new ProfileMigrationUnavailable('invalid');
   const counts = new Map<string, number>();
   for (const record of records) if (record && typeof record === 'object' && typeof record.id === 'string') counts.set(record.id, (counts.get(record.id) ?? 0) + 1);
   const selected = storage.getItem('ksc_current_cluster_id');
@@ -54,7 +62,8 @@ export async function migrateLegacyProfiles(storage: Storage, signal?: AbortSign
       const status = (error as { response?: { status?: number } })?.response?.status;
       // Продолжаем только после ошибки отдельной записи. Потеря сессии,
       // транспорта или доступности сервера останавливает отправку секретов.
-      if (![400, 403, 409, 413, 422].includes(status ?? 0)) throw new Error('Migration unavailable');
+      if (![400, 403, 409, 413, 422].includes(status ?? 0))
+        throw new ProfileMigrationUnavailable(status === 401 ? 'session' : 'unavailable');
       failed++;
     }
   }

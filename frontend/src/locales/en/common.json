@@ -93,7 +93,7 @@
     "stale": "Measurements are stale",
     "pending": "Awaiting poll",
     "title": "Kafka and JVM monitoring over JMX",
-    "variant": "This installation needs the JMX backend variant. Choose the Odyssey image for this version with the -jmx suffix.",
+    "variant": "This installation needs the JMX backend variant. Choose the Odyssey image for this version with the -jmx suffix. For this release, set ODYSSEY_JMX_IMAGE=egorich27/kafka-control-backend:v4.4.2-jmx and include compose.jmx.yml after docker-compose.yml; use --no-build.",
     "enabled": "Collect JMX metrics",
     "registryPort": "RMI registry port",
     "serverPort": "RMI server port",
@@ -105,7 +105,7 @@
     "ca": "Trusted server CA (PEM)",
     "cert": "mTLS client certificate (PEM)",
     "key": "Client private key (PKCS#8 PEM)",
-    "defaults": "Enter each broker address. Leave ports empty to use the profile defaults.",
+    "defaults": "Enter each broker address. Leave ports empty to use the profile defaults. Configure ODYSSEY_JMX_ALLOWED_NETWORKS (CIDRs) and ODYSSEY_JMX_ALLOWED_PORTS on the backend: allow both fixed registry and RMI server ports. These permissions do not replace TLS and JMX account configuration.",
     "host": "Broker address",
     "error": "Check the settings, allowed addresses and profile revision.",
     "busy": "A poll is running. Try again in a few seconds.",
@@ -158,7 +158,7 @@
     "peakDisk": "Highest filesystem usage reported by Kafka DescribeLogDirs",
     "filesystemUsage": "Kafka filesystem usage over SSH",
     "title": "Linux monitoring over SSH",
-    "hint": "Enter the SSH address of the Linux host running the Kafka broker and its verified public host key. Use the SSH port configured on the host (default: 22). When you save, Odyssey generates an SSH authentication key if one does not already exist.",
+    "hint": "Enter the SSH address of the Linux host running the Kafka broker and its verified public host key. Use the SSH port configured on the host (default: 22). When you save, Odyssey generates an SSH authentication key if one does not already exist. On the backend, set ODYSSEY_SSH_ALLOWED_NETWORKS (allowed CIDRs) and ODYSSEY_SSH_ALLOWED_PORTS (comma-separated SSH ports). Allow only the required hosts and ports; recreate the backend with the same Compose configuration after changes.",
     "publicKey": "Odyssey public key",
     "targets": "Brokers monitored over SSH",
     "noTargets": "The SSH broker list is empty.",
@@ -486,7 +486,10 @@
     "profileError": "Some profiles could not be saved or migrated. Original browser configurations are retained until migration succeeds. Check the server address policy; GSSAPI is temporarily unavailable.",
     "error": "The action failed. Check the password, backend availability and sign-in attempt limit.",
     "title": "Odyssey owner",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "migration_invalid": "The legacy profile list has invalid JSON or an invalid list format. Original data is retained. Restore a valid list from your backup and retry.",
+    "migration_session": "Migration stopped: the owner session expired. Sign in again and retry. Original profiles are retained.",
+    "migration_unavailable": "Migration stopped: the backend is unavailable, busy, or returned an invalid response. Check HTTPS and backend availability, then retry. Original profiles are retained."
   },
   "clusterKpi": {
     "brokers": "Brokers",

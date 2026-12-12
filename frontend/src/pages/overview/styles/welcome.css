@@ -178,15 +178,21 @@
     line-height: 1.4;
     font-weight: 400;
     color: var(--text-secondary);
-    opacity: 0.7;
     text-align: center;
 }
 
 .welcome-highlight {
-    color: #3b82f6;
-    font-weight: 400;
+    color: var(--accent-color);
+    font-weight: 650;
+    text-shadow: 0 0 12px color-mix(in srgb, var(--accent-color) 30%, transparent);
+    transition: text-shadow .15s ease;
     letter-spacing: 0.1px;
     white-space: nowrap;
+}
+
+.welcome-highlight:hover {
+    text-shadow: 0 0 16px color-mix(in srgb, var(--accent-color) 50%, transparent);
+    text-decoration: underline;
 }
 
 /* ============================================================

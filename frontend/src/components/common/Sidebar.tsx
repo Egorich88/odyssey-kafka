@@ -250,9 +250,9 @@ export default function Sidebar({ onAddCluster, onEditCluster, clusterUnavailabl
                         <FiPlus />
                     </button>
                 ) : (
-                    <div className="cluster-add-link" onClick={onAddCluster}>
+                    <button type="button" className="cluster-add-link" onClick={onAddCluster}>
                         {t('sidebar.addCluster')}
-                    </div>
+                    </button>
                 )
             )}
         </div>

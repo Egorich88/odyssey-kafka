@@ -169,7 +169,10 @@ jobs:
           fi
 
           RELEASE_TITLE="Release $CURRENT_TAG"
-          if [[ "$CURRENT_TAG" == v4.4.1 ]]; then
+          if [[ "$CURRENT_TAG" == v4.4.2 ]]; then
+            RELEASE_TITLE="Odyssey v4.4.2 — Hotfix"
+            CHANGES="$(cat docs/release-v4.4.2.md)"
+          elif [[ "$CURRENT_TAG" == v4.4.1 ]]; then
             RELEASE_TITLE="Odyssey v4.4.1 — Редизайн интерфейса"
             CHANGES="$(cat docs/release-v4.4.1.md)"
           elif [[ "$CURRENT_TAG" == v4.4.0 && -s docs/release-v4.4.0.md ]]; then
@@ -213,6 +216,7 @@ jobs:
             ### 🐳 Docker образы
 
             - **Backend:** `egorich27/kafka-control-backend:${{ github.ref_name }}`
+            - **Backend JMX:** `egorich27/kafka-control-backend:${{ github.ref_name }}-jmx`
             - **Frontend:** `egorich27/kafka-control-frontend:${{ github.ref_name }}`
 
             ### 📦 Как запустить

@@ -15,6 +15,8 @@ it.each(['ru', 'en'])('открывает вкладки по ссылке бе�
   await i18n.changeLanguage(language);
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({}) })));
   render(<MemoryRouter initialEntries={['/settings#about']}><Settings /></MemoryRouter>);
+  expect(screen.queryByText(i18n.t('monitoring.title'))).toBeNull();
+  expect(screen.queryByText(i18n.t('jmx.title'))).toBeNull();
   const tabs = screen.getAllByRole('tab');
   expect(tabs).toHaveLength(5);
   expect(tabs[0].getAttribute('aria-selected')).toBe('true');

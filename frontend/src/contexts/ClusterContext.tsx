@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
-import { migrateLegacyProfiles, ProfileMigrationIncomplete, profileConfig, validServerProfile } from '../security/profileMigration';
+import { migrateLegacyProfiles, ProfileMigrationUnavailable, ProfileMigrationIncomplete, profileConfig, validServerProfile } from '../security/profileMigration';
 
 export type ClusterConnectionStatus = 'checking' | 'connected' | 'disconnected' | 'error' | 'unknown';
 export interface KafkaCluster {
@@ -32,6 +32,7 @@ export function ClusterProvider({ children }: { children: ReactNode }) {
   const [currentClusterId, setCurrentClusterId] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const [migrationIssue, setMigrationIssue] = useState<{ migrated: number; failed: number } | null>(null);
+  const [migrationReason, setMigrationReason] = useState<string>();
   const [retry, setRetry] = useState(0);
   const mounted = useRef(false);
   const failures = useRef(new Map<string, number>());
@@ -43,11 +44,13 @@ export function ClusterProvider({ children }: { children: ReactNode }) {
     void (async () => {
       setError(false);
       setMigrationIssue(null);
+      setMigrationReason(undefined);
       let selectedMigrated: string | undefined;
       try { await migrateLegacyProfiles(localStorage, request.signal); }
       catch (error) {
         if (!request.signal.aborted) {
           setError(true);
+          if (error instanceof ProfileMigrationUnavailable) setMigrationReason(error.reason);
           if (error instanceof ProfileMigrationIncomplete) {
             setMigrationIssue({ migrated: error.migrated, failed: error.failed });
             selectedMigrated = error.selectedServerId;
@@ -148,7 +151,7 @@ export function ClusterProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return <ClusterContext.Provider value={{ applyProfileRevision, clusters, currentCluster, addCluster, updateCluster, removeCluster, changeCluster, updateClusterStatus }}>
-    {error && <div className="owner-profile-error" role="alert">{migrationIssue ? t('owner.migrationPartial', migrationIssue) : t('owner.profileError')} <button type="button" onClick={() => setRetry(value => value + 1)}>{t('owner.retry')}</button></div>}
+    {error && <div className="owner-profile-error" role="alert">{migrationIssue ? t('owner.migrationPartial', migrationIssue) : t(migrationReason ? 'owner.migration_' + migrationReason : 'owner.profileError')} <button type="button" onClick={() => setRetry(value => value + 1)}>{t('owner.retry')}</button></div>}
     {children}
   </ClusterContext.Provider>;
 }

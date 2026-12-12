@@ -25,9 +25,9 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); source.cluster = null; source.data = null; source.loading = false; source.language = 'ru'; });
 
-it('показывает отсутствие выбора, загрузку, недоступность и неизвестные данные', () => {
+it('скрывает панель без выбора, показывает загрузку, недоступность и неизвестные данные', () => {
   const { rerender } = render(<HeaderClusterStatus />);
-  expect(screen.getByText('Не выбран')).toBeTruthy();
+  expect(document.querySelector('.header-cluster-status')).toBeNull();
   source.cluster = { id: 'a', connectionStatus: 'connected' };
   source.loading = true;
   rerender(<HeaderClusterStatus />);
@@ -175,11 +175,11 @@ it('не подставляет время подключения или бро�
   expect(screen.getByText('Время работы: Н/Д')).toBeTruthy();
   source.cluster = null;
   rerender(<HeaderClusterStatus />);
-  expect(screen.getByText('Не выбран')).toBeTruthy();
-  expect(screen.getByText('Время работы: Н/Д')).toBeTruthy();
+  expect(document.querySelector('.header-cluster-status')).toBeNull();
+  expect(screen.queryByText('Время работы: Н/Д')).toBeNull();
   source.language = 'en';
   rerender(<HeaderClusterStatus />);
-  expect(screen.getByText('Uptime: N/A')).toBeTruthy();
+  expect(screen.queryByText('Uptime: N/A')).toBeNull();
 });
 
 it('показывает версии из SSH и минимальное время процессов только при полном охвате', () => {

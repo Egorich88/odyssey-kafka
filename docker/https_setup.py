@@ -12,8 +12,15 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def activate(project, mode, cert=None, key=None, ca=None, renew=False, recover=False):
-    compose = ["docker", "compose", "-p", project, "-f", str(ROOT / "docker-compose.yml")]
+def compose_command(project, files=None):
+    command = ["docker", "compose", "-p", project]
+    for path in files or [ROOT / "docker-compose.yml"]:
+        command.extend(["-f", str(Path(path).resolve())])
+    return command
+
+
+def activate(project, mode, cert=None, key=None, ca=None, renew=False, recover=False, files=None):
+    compose = compose_command(project, files)
 
     def run(args, **kwargs):
         return subprocess.run(compose + args, cwd=ROOT, check=True, **kwargs)
@@ -112,6 +119,8 @@ def activate(project, mode, cert=None, key=None, ca=None, renew=False, recover=F
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--project", required=True)
+    parser.add_argument("-f", "--file", action="append", type=Path,
+                        help="Compose-файл; повторите -f для каждого файла в порядке запуска")
     parser.add_argument("--mode", choices=["auto", "custom"], default="auto")
     parser.add_argument("--cert", type=Path)
     parser.add_argument("--key", type=Path)
@@ -119,4 +128,4 @@ if __name__ == "__main__":
     parser.add_argument("--renew", action="store_true")
     parser.add_argument("--recover", action="store_true")
     args = parser.parse_args()
-    activate(args.project, args.mode, args.cert, args.key, args.ca, args.renew, args.recover)
+    activate(args.project, args.mode, args.cert, args.key, args.ca, args.renew, args.recover, args.file)
