@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import OdysseyTooltip from '../../../components/common/OdysseyTooltip';
 import { useTranslation } from 'react-i18next';
 import { FiLayers } from 'react-icons/fi';
+import Dropdown from '../../../components/common/Dropdown';
 import PanelInfo from '../../../components/common/PanelInfo';
 import { brokerKRaftRole } from '../../overview/controllerRole';
 import type { Broker, BrokerSnapshot, PartitionAssignment, TopicDistribution } from '../types';
@@ -23,6 +25,7 @@ export function BrokerInventory({ snapshot, brokers, topics, urpByBroker, select
 }) {
   const { t, i18n } = useTranslation();
   const [view, setView] = useState<'brokers' | 'topics'>('brokers');
+  const tooltipId = useId();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [rack, setRack] = useState('');
@@ -45,33 +48,43 @@ export function BrokerInventory({ snapshot, brokers, topics, urpByBroker, select
   const pageCount = Math.max(1, Math.ceil(rowCount / 40));
   const index = Math.min(page, pageCount - 1);
   const start = index * 40;
-  return <BrokerPanel title={t('brokersPage.inventory')} description={t('brokersPage.inventoryInfo')} icon={<FiLayers aria-hidden />}
+  const filter = (label: string, value: string, items: { id: string; name: string }[], select: (id: string) => void) =>
+    <div className="brokers-inventory-filter" role="group" aria-label={label}>
+      <Dropdown floating items={items} selectedItem={items.find(item => item.id === value) ?? items[0]}
+        onSelect={(item: { id: string }) => { select(item.id); setPage(0); }} />
+    </div>;
+  const description = view === 'topics'
+    ? [t('brokersPage.inventoryInfo'), t('brokersPage.rebalance') + ' / ' + t('brokersPage.elect') + ' — ' + t('brokersPage.actionUnavailable')].join(' ')
+    : t('brokersPage.inventoryInfo');
+  return <BrokerPanel title={t('brokersPage.inventory')} description={description} icon={<FiLayers aria-hidden />}
     controls={<div className="brokers-toolbar brokers-heading-controls">
+      {view === 'brokers' && <>
+        {filter(t('brokersPage.status'), status, [
+          { id: '', name: t('brokersPage.allStatuses') },
+          ...['online', 'offline', 'unknown'].map(id => ({ id, name: t('brokersPage.' + id) })),
+        ], setStatus)}
+        {racks.length > 0 && filter(t('brokersPage.rack'), rack, [
+          { id: '', name: t('brokersPage.allRacks') },
+          ...racks.map(id => ({ id, name: id })),
+        ], setRack)}
+        {filter(t('brokersPage.sort'), sort, [
+          { id: 'id', name: 'ID ↑' },
+          ...(countsAvailable ? ['leaders', 'replicas'].map(id => ({ id, name: t('brokersPage.' + id) + ' ↓' })) : []),
+        ], setSort)}
+      </>}
       {(['brokers', 'topics'] as const).map(mode => <button type="button" key={mode} aria-pressed={view === mode} onClick={() => { setView(mode); setPage(0); }}>{t(`brokersPage.${mode}`)}</button>)}
       <input type="search" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} placeholder={t('brokersPage.search')} aria-label={t('brokersPage.search')} />
-      {view === 'brokers' && <>
-        <select aria-label={t('brokersPage.status')} value={status} onChange={event => { setStatus(event.target.value); setPage(0); }}>
-          <option value="">{t('brokersPage.allStatuses')}</option>
-          {['online', 'offline', 'unknown'].map(value => <option key={value} value={value}>{t(`brokersPage.${value}`)}</option>)}
-        </select>
-        {racks.length > 0 && <select aria-label={t('brokersPage.rack')} value={rack} onChange={event => { setRack(event.target.value); setPage(0); }}>
-          <option value="">{t('brokersPage.allRacks')}</option>
-          {racks.map(value => <option key={value}>{value}</option>)}
-        </select>}
-        <select aria-label={t('brokersPage.sort')} value={sort} onChange={event => { setSort(event.target.value); setPage(0); }}>
-          <option value="id">ID ↑</option>
-          {['leaders', 'replicas'].map(value => <option key={value} value={value} disabled={!countsAvailable}>{t(`brokersPage.${value}`)} ↓</option>)}
-        </select>
-      </>}
     </div>}>
     <div className="brokers-inventory-body">
     {snapshot.assignmentsPartial && <p className="brokers-empty" role="status">{t('brokersPage.partial')}</p>}
-    {view === 'topics' && <PendingActions />}
     <div className="brokers-table-scroll" tabIndex={0} aria-label={t('brokersPage.inventory')}>
       {view === 'brokers' ? <table>
         <thead><tr>
           <th scope="col">ID</th>
-          {['address', 'status', 'kraftRole', 'cpu', 'memory', 'disk'].map(key => <th scope="col" key={key}>{t(`brokersPage.${key}`)}</th>)}
+          {['address', 'status', 'kraftRole', 'cpu', 'memory'].map(key => <th scope="col" key={key}>{t(`brokersPage.${key}`)}</th>)}
+          <th scope="col"><div className="brokers-table-heading-with-info">{t('brokersPage.disk')}
+            <PanelInfo title={t('brokersPage.disk')} description={t('brokerResources.disk')} />
+          </div></th>
           <th scope="col"><div className="brokers-table-heading-with-info">{t('brokersPage.rack')}
             <PanelInfo title={t('brokersPage.rack')} description={t('brokersPage.rackInfo')} />
           </div></th>
@@ -91,13 +104,15 @@ export function BrokerInventory({ snapshot, brokers, topics, urpByBroker, select
             <th scope="row"><button type="button" onClick={() => onBroker(broker)}>{t('brokersPage.brokerNumber', { id: broker.id })}</button></th>
             <td>{broker.address}</td><td><span className="brokers-status" data-status={broker.brokerStatus}>{t(`brokersPage.${broker.brokerStatus}`)}</span></td>
             <td>{role ? t(`brokersPage.${role}`) : noData}</td>
-            <td>{percent(broker.cpu)}</td><td>{percent(memory)}</td>
-            <td title={disk ? t('monitoring.' + disk.source) : undefined}>
+            <td>{percent(broker.cpu)}</td><td tabIndex={memory === null ? undefined : 0} data-tooltip-id={tooltipId}
+              data-tooltip-content={memory === null ? undefined : formatDiskVolume({ used: broker.memory! / 1024, total: broker.memoryTotal! / 1024 }, number)}>
+              {percent(memory)}</td>
+            <td tabIndex={disk ? 0 : undefined} data-tooltip-id={tooltipId} data-tooltip-content={disk ? percent(disk.percent) + ' · ' + t('monitoring.' + disk.source) : undefined}>
               {disk ? formatDiskVolume(disk, number) : noData}
             </td>
             <td>{broker.rack || '—'}</td>
             <td>{countsAvailable ? broker.leaderCount : noData}</td><td>{countsAvailable ? broker.replicaCount : noData}</td><td>{countsAvailable ? broker.isrCount : noData}</td>
-            <td>{available ? urpByBroker.get(broker.id) ?? 0 : noData}</td>
+            <td className={available && (urpByBroker.get(broker.id) ?? 0) > 0 ? 'brokers-urp-warning' : undefined}>{available ? urpByBroker.get(broker.id) ?? 0 : noData}</td>
           </tr>;
         })}</tbody>
       </table> : <table>
@@ -131,6 +146,7 @@ export function BrokerInventory({ snapshot, brokers, topics, urpByBroker, select
       <button type="button" disabled={index + 1 === pageCount} onClick={() => setPage(index + 1)}>{t('brokersPage.next')}</button>
     </div>}
     </div>
+    <OdysseyTooltip id={tooltipId} />
   </BrokerPanel>;
 }
 

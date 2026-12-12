@@ -60,7 +60,7 @@ function ThroughputTooltip({ active=false, payload=[], label=0, jmx=false }) {
   );
 }
 
-export default function ThroughputPanel({ data, hoverTime, onHoverTime, jmx=false }) {
+export default function ThroughputPanel({ data, hoverTime, onHoverTime, jmx=false, totalBrokers }) {
   useInterfaceLanguage();
   const [showIncoming, setShowIncoming] = useState(true);
   const [showOutgoing, setShowOutgoing] = useState(true);
@@ -102,10 +102,14 @@ export default function ThroughputPanel({ data, hoverTime, onHoverTime, jmx=fals
                   description={odysseyI18n.t(jmx?'jmx.ioHint':'interface.messageRatesOverTimeIncomingAndOutgoingRates')}
               />
 
-              <span> {odysseyI18n.t('interface.clusterThroughput')} {jmx && <small>JMX · {odysseyI18n.t('jmx.covered',{count:latestPoint?.covered ?? 0})}</small>}</span>
+              <span>{odysseyI18n.t('interface.clusterThroughput')}</span>
           </div>
 
           <div className="throughput-current-values">
+          {jmx && <span className="throughput-coverage" data-partial={totalBrokers > 0 && (latestPoint?.covered ?? 0) < totalBrokers}
+            title={odysseyI18n.t('jmx.throughputCoverageHint')}>
+            JMX · {latestPoint?.covered ?? 0}/{totalBrokers ?? '—'} {odysseyI18n.t('jmx.coverageBrokers')}
+          </span>}
           <span className="incoming-value"> {odysseyI18n.t('interface.incoming')} {latestPoint?.incoming?.toFixed(1) ?? '—'} {jmx?'B/s':'msg/s'}
           </span>
           <span className="outgoing-value"> {odysseyI18n.t('interface.outgoing')} {latestPoint?.outgoing?.toFixed(1) ?? '—'} {jmx?'B/s':'msg/s'}

@@ -28,18 +28,17 @@ it('разделяет фиксированные верх/низ и незав�
   expect(sidebar.querySelector('.sidebar-bottom .sidebar-version')).not.toBeNull();
 });
 
-it('оставляет доступную ссылку на документацию без выбранного кластера', () => {
+it('оставляет доступную ссылку на раздел о продукте без выбранного кластера', () => {
   useCluster.mockReturnValue({ clusters: [], currentCluster: null, changeCluster: vi.fn() });
   const { container } = render(<MemoryRouter><Sidebar onAddCluster={() => {}} onEditCluster={() => {}} /></MemoryRouter>);
-  const link = container.querySelector('.sidebar-footer a.sidebar-docs-link');
-  expect(link?.getAttribute('href')).toMatch(/^https:\/\/egorich88\.github\.io\/odyssey-kafka\/(en\/)?$/);
-  expect(link?.getAttribute('target')).toBe('_blank');
+  const link = container.querySelector('.sidebar-footer .footer-icon-link');
+  expect(link?.getAttribute('href')).toBe('/settings#about');
   expect(link?.getAttribute('aria-label')).toBeTruthy();
   const footer = container.querySelector('.sidebar-footer')!;
   expect(Array.from(footer.querySelector('.sidebar-footer-meta')!.children, child => child.tagName)).toEqual(['A', 'A']);
-  expect(footer.querySelectorAll('.footer-links-row a')).toHaveLength(3);
+  expect(footer.querySelectorAll('.footer-links-row a')).toHaveLength(1);
   fireEvent.click(container.querySelector('.sidebar-collapse-button')!);
   expect(Array.from(footer.querySelectorAll('.footer-links-row a'), anchor => anchor.getAttribute('href'))).toEqual([
-    'https://github.com/Egorich88/odyssey-kafka',
+    '/settings#about',
   ]);
 });

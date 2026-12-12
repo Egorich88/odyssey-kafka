@@ -6,7 +6,7 @@
 }
 
 .brokers-overview-panel.is-panel-fullscreen { overflow: auto; }
-.brokers-overview-panel:not(.is-panel-fullscreen) { height: auto; }
+.brokers-overview-panel:not(.is-panel-fullscreen) { height: 310px; box-sizing: border-box; overflow: auto; }
 
 .brokers-overview-panel:not(.is-panel-fullscreen) > .panel-header {
   flex-shrink: 0;
@@ -23,9 +23,9 @@
 
 .broker-overview-content {
   display: grid;
-  min-height: min-content;
-  overflow: visible;
-  flex: 1 0 auto;
+  min-height: 0;
+  overflow: hidden;
+  flex: 1 1 auto;
   align-content: start;
   gap: 14px;
   align-items: start;
@@ -107,10 +107,12 @@
   max-height: 32rem;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--text-secondary) transparent;
+  scrollbar-color: var(--sidebar-divider-color) transparent;
   border-block-start: 1px solid var(--border-color);
   padding-block-start: 8px;
 }
+.broker-overview-table-wrap::-webkit-scrollbar { width:5px; height:5px; }
+.broker-overview-table-wrap::-webkit-scrollbar-thumb { background:var(--sidebar-divider-color); border-radius:5px; }
 .broker-overview-table { width: 100%; border-collapse: collapse; text-align: start; font-size: .8rem; }
 .broker-overview-table th, .broker-overview-table td { padding: 6px 4px; text-align: start; border-bottom: 1px solid var(--border-color); }
 .broker-overview-table thead th { position: sticky; top: 0; background: var(--panel-bg); z-index: 1; }
@@ -158,6 +160,9 @@
 }
 .broker-overview-kpis dt, .broker-overview-footer > span { display: inline-flex; align-items: center; gap: 5px; }
 .broker-overview-footer { margin-top: auto; flex: 0 0 auto; flex-wrap: wrap; font-size: .8rem; }
+.broker-overview-footer { color:var(--text-secondary); background:transparent; }
+.broker-overview-footer .broker-overview-peak-values > strong { color:var(--text-primary); }
+.broker-overview-table-wrap td { overflow-wrap:anywhere; }
 .broker-overview-footer > .broker-overview-peak-values {
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -182,6 +187,7 @@
 }
 
 @container brokers-panel (min-width: 830px) {
-  .broker-overview-content { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.25fr) minmax(0, .6fr); }
+  .broker-overview-content { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.25fr) minmax(0, .6fr); grid-template-rows:minmax(0,1fr); align-content:stretch; }
+  .brokers-overview-panel:not(.is-panel-fullscreen) .broker-overview-table-wrap { height:100%; min-height:0; max-height:100% !important; }
   .broker-overview-kpis { grid-column: auto; grid-template-columns: minmax(0, 1fr); }
 }

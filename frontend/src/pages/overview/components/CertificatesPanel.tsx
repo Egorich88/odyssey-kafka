@@ -136,8 +136,18 @@ export default function CertificatesPanel({ refreshKey }: { refreshKey: number }
 
   const realCertificates = data?.certificates ?? [];
   const certificates = realCertificates;
-  const count = data?.count ?? 0;
-  const nearest = data?.nearestDays ?? 0;
+  const known = certificates.filter(c => !c.error && c.expiresAt && !Number.isNaN(Date.parse(c.expiresAt)));
+  const expired = known.filter(c => Date.parse(c.expiresAt) < Date.now()).length;
+  const valid = known.filter(c => Date.parse(c.expiresAt) >= Date.now() && expiryStatus(c.daysLeft) === 'ok').length;
+  const expiring = known.length - expired - valid;
+  const unknown = certificates.length - known.length;
+  const nearest = known.filter(c => Date.parse(c.expiresAt) >= Date.now() && c.daysLeft >= 0)
+    .reduce<number | null>((min, c) => min === null ? c.daysLeft : Math.min(min, c.daysLeft), null);
+  const typeCounts = [
+    { label: 'CA', count: certificates.filter(c => /\/\s*CA$/i.test(c.type)).length },
+    { label: 'Client', count: certificates.filter(c => /\/\s*client$/i.test(c.type)).length },
+    { label: 'TLS', count: certificates.filter(c => /^TLS\b/i.test(c.type)).length },
+  ];
 
   const types = useMemo(() => Array.from(new Set(certificates.map((item) => item.type).filter(Boolean))).sort(), [certificates]);
 
@@ -178,8 +188,6 @@ export default function CertificatesPanel({ refreshKey }: { refreshKey: number }
           <span>{odysseyI18n.t('interface.certificates')}</span>
         </div>
         <div className="certificate-header-controls">
-          <div className="certificate-summary-main"><strong>{count}</strong><span>{odysseyI18n.t('interface.certificates2')}</span></div>
-          <div className="certificate-summary-nearest">{odysseyI18n.t('interface.nextExpiration')} <strong>{nearest >= 0 ? odysseyI18n.t('interface.days', { v0: nearest }) : '—'}</strong></div>
           <div className="certificate-filters" ref={filtersRef}>
             <div className="certificate-filter-menu-wrap">
               <button type="button" className={`certificate-filter-trigger ${openFilter === 'type' ? 'is-open' : ''}`} aria-label={odysseyI18n.t('interface.selectCertificateType')} aria-expanded={openFilter === 'type'} onClick={() => setOpenFilter((value) => value === 'type' ? null : 'type')}><span>{typeFilter === 'ALL' ? odysseyI18n.t('interface.allTypes') : typeFilter}</span><FiChevronDown /></button>
@@ -199,6 +207,20 @@ export default function CertificatesPanel({ refreshKey }: { refreshKey: number }
       </div>
 
       <div className="certificate-panel-body">
+        <div className="certificate-spectrum-summary">
+          <div className="certificate-spectrum-total"><small>{odysseyI18n.t('certificateSummary.total')}</small><strong>{data?.available ? certificates.length : '—'}</strong></div>
+          <div className="certificate-spectrum-detail">
+            <div className="certificate-spectrum-bar" aria-hidden="true">
+              {([[valid, 'valid'], [expiring, 'expiring'], [expired, 'expired'], [unknown, 'unknown']] as const).flatMap(([count, state]) =>
+                Array.from({ length: count }, (_, index) => <span key={state + index} className={`certificate-spectrum-${state}`} />))}
+            </div>
+            <div className="certificate-spectrum-legend">
+              {[[valid, 'valid'], [expiring, 'expiring'], [expired, 'expired'], ...(unknown ? [[unknown, 'unknown']] : [])].map(([value, state]) => <span key={state} className={`certificate-spectrum-${state}`}><strong>{value}</strong> {odysseyI18n.t('certificateSummary.' + state)}</span>)}
+            </div>
+          </div>
+          <div className="certificate-spectrum-types">{typeCounts.map(item => <div key={item.label}><small>{item.label}</small><strong>{data?.available ? item.count : '—'}</strong></div>)}</div>
+          <div className="certificate-spectrum-nearest"><small>{odysseyI18n.t('interface.nextExpiration')}</small><strong>{nearest === null ? '—' : odysseyI18n.t('interface.days', { v0: nearest })}</strong></div>
+        </div>
         <div className="certificate-table-wrap">
           <div className="certificate-table">
             <div className="certificate-table-row header">

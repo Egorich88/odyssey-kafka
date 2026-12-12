@@ -1,3 +1,4 @@
+import { FiShield, FiUpload, FiRefreshCw } from 'react-icons/fi';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -23,16 +24,17 @@ export default function HttpsSettings() {
     void load().catch(() => {});
     return () => controller.abort();
   }, []);
-  if (!project) return null;
   const date = receipt && new Date(receipt.expires);
+  const known = date && Number.isFinite(date.getTime()) && receipt && ['local', 'custom', 'letsencrypt'].includes(receipt.type);
   return <section className="settings-block https-settings">
-    <div className="settings-block-info">
-      <h3>{t('https.security')}</h3>
-      <p>{receipt ? t('https.details', { type: t('https.' + receipt.type), expires: date && Number.isFinite(date.getTime()) ? date.toLocaleDateString(i18n.language) : '—' }) : t('https.legacy')}</p>
+    <FiShield aria-hidden /><div className="settings-block-info">
+      <h3>{t('settings.httpsLabel')}</h3>
+      <p>{t('settings.httpsHint')}</p>
     </div>
     <div className="version-update-actions">
-      <button className="settings-action-button" type="button" onClick={() => setAction('replace')}>{t('https.replace')}</button>
-      {receipt?.type !== 'custom' && <button className="settings-action-button" type="button" onClick={() => setAction('renew')}>{t('https.renew')}</button>}
+      <span className="settings-cert-status">{known && date.getTime() > Date.now() && <FiShield aria-hidden />}{known ? t('https.details', {type:t('https.' + receipt.type), expires:date.toLocaleDateString(i18n.language)}) : t('settings.certUnknown')}{known && date.getTime() <= Date.now() && <> · {t('settings.expired')}</>}</span>
+      <button className="settings-action-button" type="button" disabled={!project} onClick={() => setAction('replace')}><FiUpload aria-hidden />{t('https.replace')}</button>
+      {project && receipt?.type !== 'custom' && <button className="settings-action-button" type="button" onClick={() => setAction('renew')}><FiRefreshCw aria-hidden />{t('https.renew')}</button>}
     </div>
     {action && <div className="https-settings-instructions settings-block-info" role="status">
       <p>{t('https.localAction')}</p>

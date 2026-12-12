@@ -64,9 +64,9 @@
 
 .events-table-header,
 .events-row {
-  min-width: 0;
+  min-width: 550px;
   display: grid;
-  grid-template-columns: 82px 60px minmax(0, 1fr) 112px;
+  grid-template-columns: 160px 60px minmax(150px, 1fr) 112px;
   gap: 10px;
   align-items: center;
 }
@@ -106,5 +106,5 @@
 
 @media (max-width: 760px) {
   .events-filter > span { display: none; }
-  .events-table-header, .events-row { grid-template-columns: 72px 54px minmax(0, 1fr) 90px; }
+  .events-table-header, .events-row { grid-template-columns: 160px 54px minmax(150px, 1fr) 90px; }
 }

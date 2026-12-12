@@ -1,6 +1,7 @@
+import MonitoringHeading from './MonitoringHeading';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FiChevronDown, FiPlus, FiRefreshCw, FiSave, FiTrash2 } from 'react-icons/fi';
+import { FiPlus, FiRefreshCw, FiSave, FiTrash2 } from 'react-icons/fi';
 import { useCluster, type KafkaCluster } from '../contexts/ClusterContext';
 import { ownerFetch } from '../security/ownerSession';
 
@@ -99,13 +100,8 @@ function ProfileMonitoring({ profile }: { profile: KafkaCluster }) {
   }
 
   return <details className="settings-block monitoring-settings">
-    <summary className="monitoring-settings-summary">
-      <span className="monitoring-settings-heading">
-        <strong>{t('monitoring.title')}</strong>
-        <small>{profile.name}</small>
-      </span>
-      <FiChevronDown className="monitoring-settings-chevron" aria-hidden />
-    </summary>
+    <MonitoringHeading source="ssh" profile={profile.name} />
+    <p className="monitoring-active-profile">{t('cluster')}: <strong>{profile.name}</strong></p>
     {failed && <p className="version-update-error" role="alert">{t('monitoring.error')}</p>}
     {config && <form className="monitoring-form" onSubmit={save}>
       <p>{t('monitoring.hint')}</p>
@@ -177,5 +173,5 @@ function ProfileMonitoring({ profile }: { profile: KafkaCluster }) {
 
 export default function MonitoringSettings() {
   const { currentCluster } = useCluster();
-  return currentCluster && <ProfileMonitoring key={currentCluster.id + ':' + currentCluster.revision} profile={currentCluster} />;
+  return !currentCluster ? <MonitoringHeading source="ssh" /> : <ProfileMonitoring key={currentCluster.id + ':' + currentCluster.revision} profile={currentCluster} />;
 }

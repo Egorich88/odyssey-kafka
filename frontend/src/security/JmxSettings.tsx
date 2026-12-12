@@ -1,6 +1,7 @@
+import MonitoringHeading from './MonitoringHeading';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FiChevronDown, FiPlus, FiSave, FiTrash2 } from 'react-icons/fi';
+import { FiPlus, FiSave, FiTrash2 } from 'react-icons/fi';
 import { useCluster, type KafkaCluster } from '../contexts/ClusterContext';
 import { ownerFetch } from './ownerSession';
 
@@ -80,8 +81,8 @@ function ProfileJmxSettings({ profile }: { profile: KafkaCluster }) {
   const targets = form?.targets ?? [];
   function row(i:number, patch:Partial<Target>) { change('targets',targets.map((v,k)=>i===k?{...v,...patch}:v)); }
   return <details className="settings-block monitoring-settings" onToggle={e => { if (e.currentTarget.open) setOpen(true); }}>
-    <summary className="monitoring-settings-summary"><span className="monitoring-settings-heading">
-      <strong>{t('jmx.title')}</strong><small>{profile.name}</small></span><FiChevronDown aria-hidden /></summary>
+    <MonitoringHeading source="jmx" profile={profile.name} />
+    <p className="monitoring-active-profile">{t('cluster')}: <strong>{profile.name}</strong></p>
     {!form && status && <p role="status">{t('jmx.'+status)}</p>}
     {saved && !saved.available && <p>{t('jmx.variant')}</p>}
     {saved?.available && form && <form className="monitoring-form" onSubmit={submit}>
@@ -130,5 +131,5 @@ function ProfileJmxSettings({ profile }: { profile: KafkaCluster }) {
 }
 export default function JmxSettings() {
   const { currentCluster } = useCluster();
-  return currentCluster && <ProfileJmxSettings key={currentCluster.id} profile={currentCluster} />;
+  return !currentCluster ? <MonitoringHeading source="jmx" /> : <ProfileJmxSettings key={currentCluster.id} profile={currentCluster} />;
 }

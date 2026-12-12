@@ -5,9 +5,10 @@ import i18n from '../../../i18n';
 import type { Broker } from '../types';
 import { BrokerDistribution } from './BrokerAnalytics';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it('использует общую шкалу, сортирует брокеров и открывает выбранную строку', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   await i18n.changeLanguage('en');
   const base = { brokerStatus: 'online', address: 'broker:9092', isrCount: 0, diskUsage: 0, diskTotal: 0 } as const;
   const brokers: Broker[] = [
@@ -25,11 +26,13 @@ it('использует общую шкалу, сортирует брокер�
   const bars = [...list.querySelectorAll<HTMLElement>('.brokers-distribution-measure')];
   expect(bars.map(bar => bar.style.height)).toEqual(['0%', '100%', '30%', '50%']);
   expect(bars.map(bar => bar.dataset.hasValue)).toEqual(['false', 'true', 'true', 'true']);
-  fireEvent.change(screen.getByRole('combobox', { name: 'Sort' }), { target: { value: 'leaders' } });
+  fireEvent.click(within(screen.getByRole('group', { name: 'Sort' })).getByRole('button'));
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Leaders ↓' }));
   expect(rows()[0].getAttribute('aria-label')).toContain('#7');
   fireEvent.click(rows()[1]);
   expect(onSelect).toHaveBeenCalledWith(brokers[1]);
-  fireEvent.change(screen.getByRole('combobox', { name: 'Sort' }), { target: { value: 'replicas' } });
+  fireEvent.click(within(screen.getByRole('group', { name: 'Sort' })).getByRole('button'));
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Replicas ↓' }));
   expect(rows()[0].getAttribute('aria-label')).toContain('#3');
   rerender(<BrokerDistribution brokers={brokers} available={false} onSelect={onSelect} />);
   expect(screen.queryByRole('list')).toBeNull();
