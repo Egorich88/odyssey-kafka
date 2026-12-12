@@ -9,7 +9,9 @@ import type { Broker, BrokerSnapshot } from '../types';
 import { brokerDisk, formatDiskGB, formatDiskVolume } from '../hostMetrics';
 import { monitorTimeline, type MonitorHistory } from '../monitorHistory';
 import type { TimeRange } from '../../../components/page-header/types';
-import { MetricSparkline } from './BrokerAnalytics';
+import PanelInfo from '../../../components/common/PanelInfo';
+import type { useJmxAvailability } from '../jmx';
+import { MetricSparkline, SourceCoverage } from './BrokerAnalytics';
 import { PartitionTable, PendingActions } from './BrokerInventory';
 import { formatKafkaUptime, kafkaUptime, kafkaVersion } from '../../../utils/kafkaProcess';
 
@@ -46,8 +48,9 @@ export function Drawer({ title, subtitle, onClose, children }: { title: string; 
   </dialog>;
 }
 
-export function BrokerDrawer({ snapshot, broker, profile, history, jmx = [], range, onClose }: {
-  snapshot: BrokerSnapshot; broker: Broker; profile: BrokerProfile; history: MonitorHistory; jmx?: JmxSample[]; range: TimeRange; onClose: () => void;
+export function BrokerDrawer({ sshConfigured, jmxAvailability, stale = false, snapshot, broker, profile, history, jmx = [], range, onClose }: {
+  sshConfigured?: boolean; jmxAvailability?: ReturnType<typeof useJmxAvailability>;
+  stale?: boolean; snapshot: BrokerSnapshot; broker: Broker; profile: BrokerProfile; history: MonitorHistory; jmx?: JmxSample[]; range: TimeRange; onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const [tab, setTab] = useState<'overview' | 'metrics' | 'partitions' | 'config'>('overview');
@@ -80,7 +83,7 @@ export function BrokerDrawer({ snapshot, broker, profile, history, jmx = [], ran
           ? new Date(process.started_at * 1000).toLocaleString(i18n.language) : noData}</dd></div>
       </dl>
       {copied !== undefined && <small role="status">{t(copied ? 'brokersPage.copied' : 'brokersPage.copyFailed')}</small>}
-      <h3>{t('brokersPage.currentLoad')}</h3>
+      <h3>{t('brokersPage.currentLoad')} <PanelInfo title={t('brokersPage.currentLoad')} description={t('brokerMetrics.sshInfo')} /></h3>
       <div className="brokers-detail-rings">
         {(['cpu', 'memory', 'disk'] as const).map(metric => {
           const value = metric === 'disk' ? disk?.percent ?? null : metric === 'cpu' ? broker.cpu ?? null : broker.memory != null && broker.memoryTotal && broker.memoryTotal > 0 ? 100 * broker.memory / broker.memoryTotal : null;
@@ -91,6 +94,7 @@ export function BrokerDrawer({ snapshot, broker, profile, history, jmx = [], ran
             : label}>
             <svg viewBox="0 0 100 100" aria-hidden="true"><BrokerResourceRing metric={metric} value={value} center={50} radius={42} strokeWidth={9} /></svg>
             <div><strong>{label}</strong><small>{t(`brokersPage.${metric}`)}</small></div>
+            <small>{metric === 'disk' && disk ? formatDiskVolume(disk, number) : absoluteLoad(metric, value, broker.hostMetrics, number) ?? noData}</small>
           </div>;
         })}
       </div>
@@ -107,7 +111,7 @@ export function BrokerDrawer({ snapshot, broker, profile, history, jmx = [], ran
         </li>)}</ul> : <p className="brokers-empty">{t(events === undefined ? 'brokersPage.loading' : events === null ? 'brokersPage.missing' : 'brokersPage.noEvents')}</p>}
       </section>
     </>}
-    {tab === 'metrics' && <><BrokerHistory brokerId={broker.id} history={history} range={range} /><JmxMetrics brokerId={broker.id} samples={jmx} /></>}
+    {tab === 'metrics' && <><BrokerHistory sshConfigured={sshConfigured} sshAvailable={stale ? false : Boolean(broker.hostMetrics?.hostId)} snapshotDisk={stale || range.type === 'absolute' ? null : disk} brokerId={broker.id} history={history} range={range} /><JmxMetrics configured={jmxAvailability?.configured} status={stale ? undefined : jmxAvailability?.statuses[broker.id]} brokerId={broker.id} samples={jmx} kafkaVersion={/^\d+\.\d+/.test(version) ? version : undefined} /></>}
     {tab === 'partitions' && <PartitionTable rows={assign} partial={snapshot.assignmentsPartial} />}
     {tab === 'config' && (config && Object.keys(config).length
       ? <dl className="brokers-detail-fields">{Object.entries<string>(config).sort(([a], [b]) => a.localeCompare(b)).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
@@ -115,29 +119,69 @@ export function BrokerDrawer({ snapshot, broker, profile, history, jmx = [], ran
   </Drawer>;
 }
 
-function BrokerHistory({ brokerId, history, range }: { brokerId: number; history: MonitorHistory; range: TimeRange }) {
+function absoluteLoad(metric: string, value: number | null, host: Broker['hostMetrics'], format: Intl.NumberFormat) {
+  if (metric === 'cpu' && value != null && host?.logicalCpus && host.logicalCpus > 0) {
+    return format.format(value * host.logicalCpus / 100) + ' / ' + format.format(host.logicalCpus) + ' vCPU';
+  }
+  if (metric === 'memory' && host?.ramUsed != null && host.ramTotal && host.ramTotal > 0) {
+    return formatDiskVolume({ used: host.ramUsed / 2 ** 30, total: host.ramTotal / 2 ** 30 }, format);
+  }
+  return null;
+}
+
+export function BrokerHistory({ brokerId, history, range, snapshotDisk, sshConfigured, sshAvailable }: {
+  brokerId: number; history: MonitorHistory; range: TimeRange; snapshotDisk: ReturnType<typeof brokerDisk>;
+  sshConfigured?: boolean; sshAvailable?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const timeline = monitorTimeline(history, [brokerId], range);
-  if (!timeline.some(point => [point.cpu, point.memory, point.storage.percent, point.network].some(value => value !== null))) {
-    return <p className="brokers-empty">{t('brokersPage.noHistory')}</p>;
-  }
-  const format = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
-  return <section className="brokers-drawer-section">
-    <h3>{t('monitoring.historySource')}</h3>
-    <div className="brokers-metrics brokers-history-grid">
-      {(['cpu', 'memory', 'disk', 'networkIn', 'networkOut'] as const).map(metric => {
-        const points = timeline.map(point => ({ at: point.at, value: metric === 'disk' ? point.storage.percent : point[metric] }));
-        const sample = points.filter(point => point.value !== null).at(-1);
-        const percentage = metric !== 'networkIn' && metric !== 'networkOut';
-        return <div key={metric} data-metric={metric}>
-          <span>{t(metric === 'networkIn' || metric === 'networkOut' ? `monitoring.${metric}` : `brokersPage.${metric}`)}</span>
-          <strong>{sample?.value != null ? format.format(sample.value) + (percentage ? '%' : ' MiB/s') : t('brokersPage.na')}</strong>
-          {sample ? <><MetricSparkline values={points} percentage={percentage} /><small>{new Date(sample.at).toLocaleString(i18n.language)}</small></>
-            : <small>{t('brokersPage.noHistory')}</small>}
-        </div>;
+  const format = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 });
+  const diskFormat = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
+  const na = t('brokersPage.na');
+  const diskSample = timeline.findLast(point => point.storage.percent !== null);
+  const disk = diskSample?.storage ?? snapshotDisk;
+  const network = (['networkIn', 'networkOut'] as const).map(metric => ({
+    metric, value: timeline.findLast(point => point[metric] !== null)?.[metric],
+    points: timeline.map(point => ({ at: point.at, value: point[metric] })),
+  }));
+  const networkMax = timeline.reduce((max, point) => Math.max(max, point.networkIn ?? 0, point.networkOut ?? 0), 1);
+  const updated = timeline.findLast(point => [point.cpu, point.memory, point.networkIn, point.networkOut, point.storage.percent].some(value => value != null));
+  return <details open className="brokers-drawer-section">
+    <summary className="broker-metric-summary">{t('brokersPage.infrastructure')}
+      <PanelInfo title={t('brokersPage.infrastructure')} description={t('brokerMetrics.sshInfo')} />
+      <SourceCoverage name="SSH" count={sshAvailable ? 1 : 0} total={1} configured={sshConfigured} />
+    </summary>
+    <div className="broker-history-grid">
+      {(['cpu', 'memory'] as const).map(metric => {
+        const last = timeline.findLast(point => point[metric] !== null);
+        const value = last?.[metric] ?? null;
+        return <section key={metric} data-metric={metric}>
+          <h4>{t('brokersPage.' + metric)}</h4>
+          <strong>{value == null ? na : format.format(value) + '%'}</strong>
+          <small>{absoluteLoad(metric, value, last?.host, format) ?? na}</small>
+          {last && <MetricSparkline area percentage values={timeline.map(point => ({ at: point.at, value: point[metric] }))} />}
+        </section>;
       })}
+      <section className="broker-history-wide" data-metric="disk">
+        <h4>{t('brokersPage.disk')}</h4>
+        <strong>{disk?.percent != null ? formatDiskVolume(disk, diskFormat) + ' · ' + diskFormat.format(disk.percent) + '%' : na}</strong>
+        {disk?.percent != null && <span className="brokers-disk-meter" aria-hidden="true"><span style={{ width: Math.min(100, Math.max(0, disk.percent)) + '%' }} /></span>}
+        {disk && !diskSample && snapshotDisk && <small>{t('monitoring.' + snapshotDisk.source)}</small>}
+      </section>
+      <section className="broker-history-wide">
+        <h4>{t('brokersPage.network')}</h4>
+        <div className="broker-network-values">{network.map(({ metric, value }) =>
+          <div key={metric} data-metric={metric}><small>{t('monitoring.' + metric)}</small>
+            <strong>{value == null ? na : format.format(value) + ' MiB/s'}</strong></div>)}</div>
+        {network.some(series => series.value != null) && <div className="broker-network-chart">
+          {network.map(({ metric, points }) => <div data-metric={metric} key={metric}>
+            <MetricSparkline percentage={false} ceiling={networkMax} values={points} />
+          </div>)}
+        </div>}
+      </section>
     </div>
-  </section>;
+    {updated && <small className="broker-history-updated">SSH · {t('brokerMetrics.updated', { time: new Date(updated.at).toLocaleString(i18n.language) })}</small>}
+  </details>;
 }
 import JmxMetrics from './JmxMetrics';
 import type { JmxSample } from '../jmx';

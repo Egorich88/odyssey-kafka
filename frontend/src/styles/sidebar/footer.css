@@ -32,26 +32,26 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 8px 20px 8px;
+    padding: 8px 14px;
     border-top: 1px solid var(--border-color);
     color: var(--text-secondary);
     font-size: 12px;
 }
 
 /* ============================================================
-   Левая часть: ник и версия в две строки
+   Ник автора и версия
    ============================================================ */
 
 .sidebar-footer-meta {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 3px;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
     min-width: 0;
 }
 
 /* ============================================================
-   Правая часть: документация, GitHub и Apache
+   Ссылка на раздел «О продукте»
    ============================================================ */
 
 .footer-links-row {
@@ -66,7 +66,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 16px;
+    width: 24px;
     height: 24px;
     text-decoration: none;
     color: var(--text-secondary);
@@ -84,12 +84,10 @@
     color: var(--accent-hover);
 }
 
-.footer-docs-icon,
-.footer-github-icon,
-.footer-license-icon {
-    width: 16px;
-    height: 16px;
-    flex: 0 0 16px;
+.footer-icon-link > svg {
+    width: 18px;
+    height: 18px;
+    flex: none;
     stroke-width: 1.8;
 }
 
@@ -100,8 +98,9 @@
 .sidebar-author {
     display: inline-flex;
     align-items: center;
+    gap: 5px;
     font-family: 'Inter', sans-serif;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 500;
     line-height: 1.2;
     letter-spacing: 0.2px;
@@ -112,6 +111,7 @@
     user-select: none;
     transition: color .18s ease, opacity .18s ease;
 }
+.sidebar-author > svg { width: 16px; height: 16px; flex: none; }
 
 .sidebar-author:hover {
     color: var(--accent-hover);
@@ -231,7 +231,7 @@
     padding-right: 4px;
 }
 
-/* В свёрнутом футере остаётся ссылка на GitHub. */
+/* В свёрнутом футере остаётся ссылка на раздел «О продукте». */
 .sidebar.collapsed .sidebar-footer-meta,
 .sidebar.collapsed .sidebar-version-hint {
     display: none;

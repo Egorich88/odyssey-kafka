@@ -44,6 +44,8 @@
     font-size: 12px;
     color: var(--text-secondary);
 }
+.throughput-coverage { color:var(--text-secondary); font-size:12px; }
+.throughput-coverage[data-partial="true"] { color:#e5a935; }
 
 .incoming-value {
     color: #3b82f6;

@@ -26,13 +26,22 @@ import odysseyI18n from '../i18n';
  */
 
 import { useEffect, useState } from 'react';
-import { FiCheckCircle, FiDownloadCloud, FiRefreshCw, FiAlertTriangle } from 'react-icons/fi';
+import { useLocation } from 'react-router-dom';
+import { documentationUrl } from '../services/documentationUrl';
+import { LuPalette, LuScale } from 'react-icons/lu';
+import { FiBox, FiGlobe } from 'react-icons/fi';
+import { FiInfo, FiBookOpen, FiGithub, FiClipboard, FiMonitor, FiServer, FiChevronDown, FiExternalLink, FiFileText, FiCheckCircle, FiDownloadCloud, FiRefreshCw, FiAlertTriangle } from 'react-icons/fi';
 import { useTheme } from '../contexts/ThemeContext';
 import Dropdown from '../components/common/Dropdown';
 import ThemeDropdown from '../components/common/ThemeDropdown';
 import { useTranslation } from 'react-i18next';
 import packageJson from '../../package.json';
 import '../styles/settings.css';
+
+const productTabs = [
+  { id: 'description', Icon: FiFileText }, { id: 'changes', Icon: FiClipboard },
+  { id: 'docs', Icon: FiBookOpen }, { id: 'license', Icon: LuScale }, { id: 'github', Icon: FiGithub },
+] as const;
 
 const THEMES_LIST = [
   { id: 'dark', name: 'Dark' },
@@ -73,7 +82,7 @@ interface VersionInfo {
 function ReleaseNotes({ version }: { version: string }) {
   const { t } = useTranslation();
   const [lines, setLines] = useState<string[]>();
-  const base = 'https://github.com/Egorich88/odyssey-kafka/releases/tag/v';
+  const base = 'https://github.com/Egorich88/odyssey-kafka/releases';
   useEffect(() => {
     const request = new AbortController();
     void fetch(`https://api.github.com/repos/Egorich88/odyssey-kafka/releases/tags/v${version}`, {
@@ -87,28 +96,44 @@ function ReleaseNotes({ version }: { version: string }) {
       setLines(notes.split(/\r?\n/).flatMap(line => {
         const match = /^\s*[-*+]\s+(.+)$/.exec(line);
         return match && !/^Merge (pull request #|(?:remote-tracking )?branch )/.test(match[1]) ? [match[1]] : [];
-      }).slice(0, 20));
+      }));
     }).catch(() => { if (!request.signal.aborted) setLines([]); });
     return () => request.abort();
   }, [version]);
   return <div className="settings-release-notes">
     {lines?.length ? <ul>{lines.map((line, index) => <li key={index}>{line}</li>)}</ul>
       : <p role="status">{t(lines ? 'versionSettings.notesUnavailable' : 'interface.checking')}</p>}
-    <a target="_blank" rel="noopener noreferrer" href={base + version}>{t('versionSettings.releaseNotes', { version })}</a>
+    <a target="_blank" rel="noopener noreferrer" href={base}>{t('settings.history')} <FiExternalLink aria-hidden /></a>
   </div>;
 }
 
 export default function Settings() {
   const { changeLanguage } = useLanguage();
   const { theme, setTheme } = useTheme();
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [versionInfo, setVersionInfo] = useState<VersionInfo | null>(null);
   const [checking, setChecking] = useState(false);
-  const [notesOpen, setNotesOpen] = useState(false);
+  const location = useLocation();
+  const [aboutOpen, setAboutOpen] = useState(location.hash === '#about');
+  const [tab, setTab] = useState<typeof productTabs[number]['id']>('description');
+  useEffect(() => {
+    if (location.hash === '#about') {
+      setAboutOpen(true);
+      setTab('description');
+      document.getElementById('about-toggle')?.focus();
+    }
+  }, [location.key, location.hash]);
+  const [attempted, setAttempted] = useState(false);
   const isCurrent = Boolean(versionInfo?.checked && !versionInfo.updateAvailable
     && versionInfo.currentVersion === packageJson.version && versionInfo.latestVersion === packageJson.version);
-  const showNotes = isCurrent && /^\d+\.\d+\.\d+$/.test(packageJson.version);
-  const currentThemeObj = THEMES_LIST.find((item) => item.id === theme) || THEMES_LIST[0];
+  const updateStatus = checking ? 'checking' : !attempted ? 'idle' : !versionInfo?.checked ? 'failed'
+    : versionInfo.updateAvailable ? 'available' : isCurrent ? 'current' : 'unconfirmed';
+  const themeItems = THEMES_LIST.map(item => {
+    if (item.id === 'dark') return { ...item, name: t('settings.darkTheme') };
+    if (item.id === 'light') return { ...item, name: t('settings.lightTheme') };
+    return item;
+  });
+  const currentThemeObj = themeItems.find((item) => item.id === theme) || themeItems[0];
   const currentLanguageObj = LANGUAGES.find((item) => item.id === i18n.language) || LANGUAGES[0];
 
   const handleLanguageSelect = (selected: { id: string }) => {
@@ -120,6 +145,7 @@ export default function Settings() {
 
   const checkVersion = async () => {
     setChecking(true);
+    setAttempted(true);
     try {
       const response = await fetch('/api/version/check', { cache: 'no-store' });
       const result = await response.json();
@@ -137,19 +163,20 @@ export default function Settings() {
 
   return (
     <div className="settings-page">
+      <h1 className="settings-accessible-title">{t('settings.title')}</h1>
       <div className="settings-card">
         <div className="settings-block">
-          <div className="settings-block-info">
-            <h3>{odysseyI18n.t('interface.theme')}</h3>
-            <p>{odysseyI18n.t('interface.chooseTheOdysseyInterfaceTheme')}</p>
+          <LuPalette aria-hidden /><div className="settings-block-info">
+            <h3>{t('settings.themeLabel')}</h3>
+            <p>{t('settings.themeHint')}</p>
           </div>
-          <ThemeDropdown selectedItem={currentThemeObj} items={THEMES_LIST} onSelect={handleThemeSelect} />
+          <ThemeDropdown selectedItem={currentThemeObj} items={themeItems} onSelect={handleThemeSelect} />
         </div>
 
         <div className="settings-block">
-          <div className="settings-block-info">
-            <h3>{odysseyI18n.t('interface.language')}</h3>
-            <p>{odysseyI18n.t('interface.applicationDisplayLanguage')}</p>
+          <FiGlobe aria-hidden /><div className="settings-block-info">
+            <h3>{t('settings.languageLabel')}</h3>
+            <p>{t('settings.languageHint')}</p>
           </div>
           <Dropdown
             floating
@@ -158,7 +185,7 @@ export default function Settings() {
             onSelect={handleLanguageSelect}
             addLabel=""
             onAdd={() => undefined}
-            statusResolver={() => null}
+            statusResolver={null}
             searchable={false}
           />
         </div>
@@ -166,38 +193,61 @@ export default function Settings() {
         <HttpsSettings />
         <MonitoringSettings />
         <JmxSettings />
-        <div className="settings-block version-settings-block">
-          <div className="settings-block-info">
-            <h3>{odysseyI18n.t('interface.versionUpdates')}</h3>
-            <p>{odysseyI18n.t('versionSettings.interfaceVersion', { version: packageJson.version })}
-              {versionInfo?.currentVersion && versionInfo.currentVersion !== packageJson.version &&
-                <> · {odysseyI18n.t('versionSettings.serverVersion', { version: versionInfo.currentVersion })}</>}
-            </p>
-            {!checking && versionInfo?.checked && versionInfo.updateAvailable &&
-              <p>{odysseyI18n.t('versionSettings.manualInstall')}</p>}
-          </div>
-          <div className="version-update-actions">
-            <div className="settings-version-status" data-current={!checking && isCurrent} role="status">
-              {checking ? null
-                : !versionInfo?.checked ? <FiAlertTriangle aria-hidden />
-                : versionInfo.updateAvailable ? <FiDownloadCloud aria-hidden /> : isCurrent ? <FiCheckCircle aria-hidden /> : <FiAlertTriangle aria-hidden />}
-              <strong>{checking ? odysseyI18n.t('interface.checkingVersion')
-                : !versionInfo?.checked ? odysseyI18n.t('interface.versionNotChecked')
-                : versionInfo.updateAvailable ? odysseyI18n.t('versionSettings.available', { version: versionInfo.latestVersion })
-                : odysseyI18n.t(isCurrent ? 'interface.upToDate2' : 'versionSettings.versionUnconfirmed')}</strong>
+      <section className="settings-release-section" aria-labelledby="release-title">
+        <div className="settings-release-row">
+          <div className="release-heading">
+            <FiBox aria-hidden />
+            <div>
+              <h2 id="release-title">{t('settings.release')}</h2>
+              <small>{t('settings.releaseHint')}</small>
             </div>
-            <button type="button" className="dropdown-selected settings-version-check" onClick={() => void checkVersion()} disabled={checking}>
-              <FiRefreshCw aria-hidden className={checking ? 'is-spinning' : ''} />
-              <span>{checking ? odysseyI18n.t('interface.checking') : odysseyI18n.t('versionSettings.check')}</span>
-            </button>
           </div>
-          {showNotes && <details className="settings-version-notes" onToggle={event => {
-            if (event.currentTarget.open) setNotesOpen(true);
-          }}>
-            <summary>{odysseyI18n.t('versionSettings.whatsNew')}</summary>
-            {notesOpen && <ReleaseNotes version={packageJson.version} />}
-          </details>}
+          <div className="release-versions">
+            <span>{t('about.version')} <b className="release-notes-version">{packageJson.version}</b></span>
+            <span><FiMonitor aria-hidden />{t('settings.frontend')} <strong>{packageJson.version}</strong></span>
+            <span><FiServer aria-hidden />{t('settings.backend')} <strong>{versionInfo?.currentVersion || t('settings.na')}</strong></span>
+            {versionInfo?.currentVersion && versionInfo.currentVersion !== packageJson.version && (
+              <span><b className="release-notes-version">{t('settings.mismatch')}</b></span>
+            )}
+          </div>
+          <div className="release-value" role="status" data-state={updateStatus}>
+            {checking ? null : updateStatus === 'current' ? <FiCheckCircle aria-hidden /> : updateStatus === 'available' ? <FiDownloadCloud aria-hidden /> : updateStatus === 'failed' ? <FiAlertTriangle aria-hidden /> : <FiInfo aria-hidden />}
+            <div><strong>{checking ? t('interface.checkingVersion')
+              : !attempted ? t('interface.versionNotChecked') : !versionInfo?.checked ? t('settings.checkFailed')
+              : versionInfo.updateAvailable ? t('versionSettings.available', {version: versionInfo.latestVersion})
+              : t(isCurrent ? 'interface.upToDate2' : 'versionSettings.versionUnconfirmed')}</strong></div>
+          </div>
+          <button type="button" className="settings-action-button" disabled={checking} onClick={checkVersion}><FiRefreshCw aria-hidden className={checking ? 'is-spinning' : ''} />{t('versionSettings.check')}</button>
+
         </div>
+        {versionInfo?.checked && versionInfo.updateAvailable && <p>{t('versionSettings.manualInstall')}</p>}
+      </section>
+      <section id="about" className="product-about">
+        <button type="button" id="about-toggle" className="release-toggle" aria-expanded={aboutOpen} aria-controls="about-content" onClick={() => setAboutOpen(!aboutOpen)}>
+          <FiInfo className="product-about-icon" aria-hidden /><span><strong>{t('about.title')}</strong><small>{t('about.hint')}</small></span><FiChevronDown aria-hidden />
+        </button>
+        <div id="about-content" hidden={!aboutOpen}>
+          <div className="product-tabs" role="tablist" aria-label={t('about.title')}>
+            {productTabs.map(({ id, Icon }, index) => <button type="button" key={id} id={'tab-' + id} role="tab"
+              aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} aria-controls="product-panel"
+              onClick={() => setTab(id)} onKeyDown={event => {
+                const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: productTabs.length - 1 }[event.key];
+                if (next === undefined) return;
+                event.preventDefault();
+                const target = productTabs[(next + productTabs.length) % productTabs.length].id;
+                setTab(target);
+                document.getElementById('tab-' + target)?.focus();
+              }}><Icon aria-hidden />{t('about.' + id)}</button>)}
+          </div>
+          <div className="product-panel" id="product-panel" role="tabpanel" aria-labelledby={'tab-' + tab} tabIndex={0}>
+            {tab === 'changes' ? <><strong>{t('about.version')} {packageJson.version}</strong><ReleaseNotes version={packageJson.version} /></>
+              : <><p>{t('about.' + tab + 'Text')}</p>
+                {tab !== 'description' && <a target="_blank" rel="noopener noreferrer" href={tab === 'docs' ? documentationUrl(i18n.resolvedLanguage)
+                  : tab === 'license' ? 'https://www.apache.org/licenses/LICENSE-2.0' : 'https://github.com/Egorich88/odyssey-kafka'}>
+                  {t('about.' + tab + 'Link')} <FiExternalLink aria-hidden /></a>}</>}
+          </div>
+        </div>
+      </section>
       </div>
     </div>
   );

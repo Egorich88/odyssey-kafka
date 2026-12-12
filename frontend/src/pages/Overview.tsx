@@ -278,7 +278,7 @@ export default function Overview(): JSX.Element {
       {/* Третий ряд: общая пропускная способность шире панели топиков. */}
       <div className="dashboard-row dashboard-row-top">
         <div className="panel-throughput">
-          <ThroughputPanel data={jmxIO ? buckets : throughputData} jmx={jmxIO} hoverTime={hoverTime} onHoverTime={setHoverTime} />
+          <ThroughputPanel data={jmxIO ? buckets : throughputData} jmx={jmxIO} totalBrokers={clusterHealthLoaded ? clusterHealth?.data?.brokerCount ?? clusterHealth?.data?.brokers?.length : undefined} hoverTime={hoverTime} onHoverTime={setHoverTime} />
         </div>
         <div className="panel-topics">
           <TopicsPanel key={currentCluster?.id+':'+currentCluster?.revision} jmxPoints={topicSamples} timeRange={panelTimeRange} refreshKey={refreshKey} hoverTime={hoverTime} onHoverTime={setHoverTime} />

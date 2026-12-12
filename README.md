@@ -57,6 +57,8 @@
 [Документация RU](https://egorich88.github.io/odyssey-kafka/) · [English documentation](https://egorich88.github.io/odyssey-kafka/en/)
 
 
+В разделе «О продукте» доступны документация и история выпусков. Страница «Брокеры» показывает топологию и метрики выбранного брокера. На странице «Обзор» можно проверить нагрузку брокеров и сроки действия сертификатов.
+
 ## 🏗️ Архитектура
 
 <img width="1536" height="1024" alt="Архитектура Odyssey_ Kafka и инфраструктура" src="https://github.com/user-attachments/assets/15193d2f-585e-4dd2-918c-42af7e68ce07" />

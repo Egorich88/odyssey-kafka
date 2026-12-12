@@ -332,7 +332,7 @@ export default function ConsumerLagPanel({ timeRange = '15m', refreshKey, hoverT
                 onMouseMove={(state) => cursorTime(state, onHoverTime)}
                 onMouseLeave={() => onHoverTime(null)}
                 data={chartData}
-                margin={{ top: 8, right: 10, left: 0, bottom: 26 }}
+                margin={{ top: 8, right: 10, left: 0, bottom: 4 }}
                 onClick={resetVisibleLines}
               >
                 <CartesianGrid
@@ -349,6 +349,7 @@ export default function ConsumerLagPanel({ timeRange = '15m', refreshKey, hoverT
                   type="number"
                   scale="time"
                   domain={['dataMin', 'dataMax']}
+                  minTickGap={55}
                   tickFormatter={(value) => new Date(Number(value)).toLocaleTimeString(odysseyI18n.language)}
                   height={35}
                   tickMargin={8}

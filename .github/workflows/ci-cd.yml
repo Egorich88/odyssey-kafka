@@ -169,7 +169,10 @@ jobs:
           fi
 
           RELEASE_TITLE="Release $CURRENT_TAG"
-          if [[ "$CURRENT_TAG" == v4.4.0 && -s docs/release-v4.4.0.md ]]; then
+          if [[ "$CURRENT_TAG" == v4.4.1 ]]; then
+            RELEASE_TITLE="Odyssey v4.4.1 — Редизайн интерфейса"
+            CHANGES="$(cat docs/release-v4.4.1.md)"
+          elif [[ "$CURRENT_TAG" == v4.4.0 && -s docs/release-v4.4.0.md ]]; then
             RELEASE_TITLE="Odyssey v4.4.0 — Расширенный мониторинг Kafka и JVM"
             CHANGES="$(cat docs/release-v4.4.0.md)"
           elif [[ "$CURRENT_TAG" == v4.3.8 && -s docs/release-v4.3.8.md ]]; then

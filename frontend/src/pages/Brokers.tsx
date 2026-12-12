@@ -4,7 +4,7 @@ import { useCluster } from '../contexts/ClusterContext';
 import { useClusterHealth } from '../contexts/ClusterHealthContext';
 import { useDashboardControls } from '../contexts/DashboardControlsContext';
 import { useMonitorHistory } from './brokers/monitorHistory';
-import { useJmxHistory } from './brokers/jmx';
+import { useJmxAvailability, useJmxHistory } from './brokers/jmx';
 import { BrokerDistribution, BrokerLatency, BrokerMetrics, BrokerSummary } from './brokers/components/BrokerAnalytics';
 import { BrokerTopology } from './brokers/components/BrokerTopology';
 import { BrokerDrawer, Drawer } from './brokers/components/BrokerDrawer';
@@ -17,7 +17,8 @@ import './brokers/styles.css';
 function BrokersWorkspace({ profile, snapshot, stale }: { profile: BrokerProfile; snapshot: BrokerSnapshot; stale: boolean }) {
   const { t } = useTranslation();
   const { timeRange } = useDashboardControls();
-  const history = useMonitorHistory(profile);
+  const { history, configured: sshConfigured } = useMonitorHistory(profile);
+  const jmxAvailability = useJmxAvailability(profile, snapshot);
   const jmx = useJmxHistory(profile, timeRange, snapshot);
   const [selection, setSelection] = useState<{ brokerId: number } | { topic: string } | null>(null);
   const brokers = useMemo(() => [...(snapshot.brokers ?? [])].sort((a, b) => a.id - b.id), [snapshot.brokers]);
@@ -34,17 +35,17 @@ function BrokersWorkspace({ profile, snapshot, stale }: { profile: BrokerProfile
     <BrokerSummary snapshot={snapshot} brokers={brokers} />
     <div className="brokers-page-grid">
       <div className="brokers-page-column brokers-page-column--inventory">
-        <BrokerTopology snapshot={snapshot} brokers={brokers} urpByBroker={urpByBroker} selected={brokerId} onSelect={selectBroker} />
+        <BrokerTopology samples={stale || timeRange.type !== 'relative' ? undefined : jmx} snapshot={snapshot} brokers={brokers} urpByBroker={urpByBroker} selected={brokerId} onSelect={selectBroker} />
         <BrokerInventory snapshot={snapshot} brokers={brokers} topics={topics} urpByBroker={urpByBroker} selected={brokerId}
           onBroker={selectBroker} onTopic={name => setSelection({ topic: name })} />
       </div>
       <div className="brokers-page-column brokers-page-column--metrics">
-        <BrokerMetrics brokers={brokers} stale={stale} history={history} range={timeRange} />
-        <BrokerDistribution brokers={brokers} available={Boolean(snapshot.brokerCountsComplete)} selected={brokerId} onSelect={selectBroker} />
+        <BrokerMetrics sshConfigured={sshConfigured} jmxAvailability={jmxAvailability} samples={jmx} brokers={brokers} stale={stale} />
         <BrokerLatency samples={jmx} />
+        <BrokerDistribution brokers={brokers} available={Boolean(snapshot.brokerCountsComplete)} selected={brokerId} onSelect={selectBroker} />
       </div>
     </div>
-    {broker && <BrokerDrawer key={broker.id} snapshot={snapshot} broker={broker} profile={profile}
+    {broker && <BrokerDrawer stale={stale} sshConfigured={sshConfigured} jmxAvailability={jmxAvailability} key={broker.id} snapshot={snapshot} broker={broker} profile={profile}
       history={history} jmx={jmx} range={timeRange} onClose={close} />}
     {topic && <Drawer key={topic} title={topic} onClose={close}>
       <PartitionTable rows={snapshot.assignments?.filter(row => row.topic === topic)} partial={snapshot.assignmentsPartial} />

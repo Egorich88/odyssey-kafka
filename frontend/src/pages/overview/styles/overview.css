@@ -47,8 +47,8 @@
   grid-template-rows:
     78px
     max-content
-    minmax(300px, 1fr)
-    minmax(300px, 1fr);
+    minmax(250px, .8fr)
+    minmax(350px, 1.2fr);
   gap: var(--dashboard-gap);
   overflow: auto;
 }
@@ -220,7 +220,7 @@ body:has(.is-panel-fullscreen)::before {
   .dashboard-container {
     /* Верхняя сводка уменьшена примерно на 30%; освободившееся место
      перераспределено между нижними рядами, чтобы они начинались выше. */
-  grid-template-rows: 78px max-content minmax(300px, 1fr) minmax(300px, 1fr);
+  grid-template-rows: 78px max-content minmax(250px, .8fr) minmax(350px, 1.2fr);
   }
   .dashboard-row-summary { grid-template-columns: minmax(0, 1fr); }
   .dashboard-row-status,

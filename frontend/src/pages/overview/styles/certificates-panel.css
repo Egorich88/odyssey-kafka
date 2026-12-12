@@ -13,12 +13,30 @@
 /** @file certificates-panel.css Таблица сертификатов Kafka. */
 
 .certificate-panel { min-width: 0; min-height: 0; container: certificates-panel / inline-size; }
-.certificate-panel:not(.is-panel-fullscreen) { height: auto; }
+.certificate-panel:not(.is-panel-fullscreen) { height: 310px; align-self: start; box-sizing: border-box; }
 .certificate-panel:not(.is-panel-fullscreen) .certificate-table-wrap { max-height: 32rem; }
 .certificate-panel-header { gap: 12px; }
 .certificate-panel-header > .panel-title-with-info { flex: 0 0 auto; min-width: 0; }
 .certificate-header-controls { min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-left: auto; }
 .certificate-panel-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 11px 9px; overflow: hidden; }
+.certificate-spectrum-summary { display:flex; align-items:center; gap:16px; padding:20px 8px; min-width:0; }
+.certificate-spectrum-total, .certificate-spectrum-nearest, .certificate-spectrum-types > div { display:grid; gap:3px; white-space:nowrap; }
+.certificate-spectrum-total, .certificate-spectrum-detail, .certificate-spectrum-types { border-inline-end:1px solid var(--border-color); padding-inline-end:16px; }
+.certificate-spectrum-summary small { color:var(--text-secondary); font-size:10px; text-transform:uppercase; }
+.certificate-spectrum-total strong { font-size:36px; line-height:1; font-variant-numeric:tabular-nums; }
+.certificate-spectrum-detail { flex:1 1 270px; min-width:160px; }
+.certificate-spectrum-bar { display:flex; gap:3px; height:34px; overflow:hidden; }
+.certificate-spectrum-bar span { flex:1 1 0; min-width:0; border-radius:2px; background:linear-gradient(180deg, color-mix(in srgb, var(--spectrum-color) 65%, white), var(--spectrum-color) 50%, color-mix(in srgb, var(--spectrum-color) 55%, var(--panel-bg))); }
+.certificate-spectrum-valid { --spectrum-color:#34cbb1; }
+.certificate-spectrum-expiring { --spectrum-color:#e5a935; }
+.certificate-spectrum-expired { --spectrum-color:var(--danger-color); }
+.certificate-spectrum-unknown { --spectrum-color:var(--text-secondary); }
+.certificate-spectrum-legend { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px 10px; margin-top:5px; font-size:12px; color:var(--text-secondary); }
+.certificate-spectrum-legend strong { color:var(--spectrum-color); font-size:17px; }
+.certificate-spectrum-types { display:flex; gap:clamp(12px,2vw,28px); }
+.certificate-spectrum-types strong { font-size:22px; line-height:1.2; }
+.certificate-spectrum-nearest strong { color:#34cbb1; font-size:20px; white-space:nowrap; }
+@container certificates-panel (max-width: 700px) { .certificate-spectrum-summary { flex-wrap:wrap; } .certificate-spectrum-detail { flex:1 1 65%; border:0; } .certificate-spectrum-types { margin-inline-start:0; } }
 .certificate-toolbar { display: flex; align-items: center; justify-content: flex-start; gap: 16px; flex-wrap: nowrap; min-width: 0; }
 .certificate-summary-main { display: inline-flex; align-items: center; gap: 5px; margin: 0; white-space: nowrap; }
 .certificate-summary-main strong { color: var(--text-primary); font-size: 20px; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -43,7 +61,7 @@
 .certificate-table-row:not(.header) { color: var(--text-primary); font-size: 12px; min-height: 35px; }
 .certificate-table-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .certificate-days { text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; }
-.certificate-ok { color: var(--success-color) !important; }
+.certificate-ok { color: #34cbb1 !important; }
 .certificate-warning { color: #f59e0b !important; }
 .certificate-critical { color: var(--danger-color) !important; }
 .certificate-neutral { color: var(--text-secondary) !important; }

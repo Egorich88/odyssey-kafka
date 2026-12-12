@@ -57,6 +57,8 @@ Positioning Odyssey as **Kafka Monitoring & Management** immediately states that
 [English documentation](https://egorich88.github.io/odyssey-kafka/en/) · [Документация RU](https://egorich88.github.io/odyssey-kafka/)
 
 
+Open About in Settings for documentation and release history. The Brokers page shows cluster topology and metrics for the selected broker. Overview summarizes broker resource usage and certificate expiry dates.
+
 ## 🏗️ Architecture
 
 <img width="1536" height="1024" alt="Архитектура Odyssey_ Kafka и инфраструктура" src="https://github.com/user-attachments/assets/aa5e249e-2fc9-4601-b9cb-46bccfe3d673" />

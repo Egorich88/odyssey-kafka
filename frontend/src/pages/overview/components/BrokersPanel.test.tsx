@@ -58,7 +58,7 @@ it('различает свободный том и отсутствие дан�
     { id: 1, diskUsage: 0, diskTotal: 100, cpu: null, memory: null },
     { id: 2, diskUsage: 0, diskTotal: 0, cpu: null, memory: null },
   ] }} />);
-  expect(screen.getByTitle(ru.monitoring.peakDisk + ' · 0 / 100 GiB').textContent?.trim()).toBe('0%');
+  expect(screen.getByTitle(ru.monitoring.peakDisk + ' · 0 / 100 GiB').textContent?.trim()).toBe('0 / 107,4 GB');
   expect(screen.getByTitle(ru.brokerResources.diskUnavailable).textContent?.trim()).toBe('Н/Д');
   expect(screen.getAllByTitle(ru.brokerResources.cpuUnavailable)).toHaveLength(2);
   expect(screen.getByText('1 из 2')).toBeTruthy();
@@ -75,7 +75,7 @@ it('показывает максимальное заполнение из Kafk
   expect(screen.getByText('Брокер 2')).toBeTruthy();
   const peak = screen.getByText('Брокер 2').parentElement;
   expect(peak?.textContent).toContain('CPU: 25%');
-  expect(peak?.textContent).toMatch(/Диск:\s*0%/);
+  expect(peak?.textContent).toMatch(/Диск:\s*0 \/ 171,8 GB/);
 });
 
 it('разворачивает существующую панель и закрывает её по Escape', () => {
@@ -175,16 +175,16 @@ it('сохраняет SVG-дуги и идентификаторы градие
   const cpuArc = container.querySelector('.broker-overview-gauge .broker-metric-cpu .broker-overview-arc');
   const diskArc = container.querySelector('.broker-overview-gauge .broker-metric-disk .broker-overview-arc');
   const gradient = cpuArc?.getAttribute('stroke');
-  expect(cpuArc?.getAttribute('stroke-dashoffset')).toBe('50');
-  expect(diskArc?.getAttribute('stroke-dashoffset')).toBe('75');
+  expect(cpuArc?.getAttribute('stroke-dasharray')).toBe('37.5 100');
+  expect(diskArc?.getAttribute('stroke-dasharray')).toBe('18.75 100');
   rerender(<BrokersPanel data={{ brokers: [
     { id: 1, cpu: 75, diskUsage: 60, diskTotal: 100, brokerStatus: 'online' },
   ] }} />);
   expect(container.querySelector('.broker-overview-gauge .broker-metric-cpu .broker-overview-arc')).toBe(cpuArc);
   expect(cpuArc?.getAttribute('stroke')).toBe(gradient);
-  expect(cpuArc?.getAttribute('stroke-dashoffset')).toBe('25');
+  expect(cpuArc?.getAttribute('stroke-dasharray')).toBe('56.25 100');
   expect(container.querySelector('.broker-overview-gauge .broker-metric-disk .broker-overview-arc')).toBe(diskArc);
-  expect(diskArc?.getAttribute('stroke-dashoffset')).toBe('40');
+  expect(diskArc?.getAttribute('stroke-dasharray')).toBe('45 100');
 });
 
 it('отличает неизвестный ресурс от нулевого и не смешивает градиенты двух панелей', () => {

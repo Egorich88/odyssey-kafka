@@ -10,7 +10,7 @@ export type MonitorHistory = Record<string, MonitorSample[]>;
 const emptyHistory: MonitorHistory = {};
 
 export function useMonitorHistory({ id, revision }: BrokerProfile) {
-  const [snapshot, setSnapshot] = useState<{ id: string; revision: number | undefined; history: MonitorHistory }>();
+  const [snapshot, setSnapshot] = useState<{ id: string; revision: number | undefined; history: MonitorHistory; configured: boolean }>();
   useEffect(() => {
     const request = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
@@ -22,7 +22,7 @@ export function useMonitorHistory({ id, revision }: BrokerProfile) {
         });
         if (response.ok) {
           const data = await response.json();
-          if (!request.signal.aborted && data.revision === revision) setSnapshot({ id, revision, history: data.history });
+          if (!request.signal.aborted && data.revision === revision) setSnapshot({ id, revision, history: data.history, configured: Array.isArray(data.targets) && data.targets.length > 0 });
         }
       } catch {
         // Используем последний снимок этой ревизии при кратком сбое API.
@@ -33,7 +33,7 @@ export function useMonitorHistory({ id, revision }: BrokerProfile) {
     void read();
     return () => { request.abort(); clearTimeout(timer); };
   }, [id, revision]);
-  return snapshot?.id === id && snapshot?.revision === revision ? snapshot.history : emptyHistory;
+  return snapshot?.id === id && snapshot?.revision === revision ? snapshot : { history: emptyHistory, configured: undefined };
 }
 
 export function monitorTimeline(history: MonitorHistory, ids: readonly number[], range: TimeRange, now = Date.now()) {
@@ -52,5 +52,5 @@ export function monitorTimeline(history: MonitorHistory, ids: readonly number[],
     }
   }
   return [...batches].sort(([a], [b]) => Date.parse(a) - Date.parse(b))
-    .map(([at, points]) => ({ at: Date.parse(at), ...summarizeHostMetrics(points) }));
+    .map(([at, points]) => ({ at: Date.parse(at), ...summarizeHostMetrics(points), host: points.length === 1 ? points[0].hostMetrics : undefined }));
 }
