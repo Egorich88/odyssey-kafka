@@ -9,6 +9,8 @@ import ConsumerLagPanel from './ConsumerLagPanel';
 import EventsPanel from './EventsPanel';
 
 vi.mock('../../../contexts/ClusterContext', () => ({ useCluster: () => ({ currentCluster: {id:'fixture'} }) }));
+// Проверка заголовков использует пустой снимок без сетевых запросов.
+vi.mock('../../../contexts/ClusterHealthContext', () => ({ useClusterHealth: () => ({ data: null, loading: false }) }));
 vi.mock('axios', () => ({ default: { get: vi.fn(() => new Promise(() => {})) } }));
 vi.mock('react-i18next', async (original) => ({ ...await original<typeof import('react-i18next')>(), useTranslation: () => ({ i18n: { language: 'ru' }, t: (key:string) => key }) }));
 afterEach(cleanup);

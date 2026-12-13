@@ -9,6 +9,8 @@ const state = vi.hoisted(() => ({ cluster: { id: 'A', revision: 1, connectionSta
 vi.mock('./ClusterContext', () => ({ useCluster: () => ({ currentCluster: state.cluster }) }));
 vi.mock('./DashboardControlsContext', () => ({ useDashboardControls: () => ({ refreshPulse: state.pulse }) }));
 vi.mock('axios', () => ({ default: { get: vi.fn() } }));
+// Дополнительные снимки не участвуют в проверке выбора контроллера.
+vi.mock('../security/ownerSession', () => ({ ownerFetch: () => new Promise(() => {}) }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); state.cluster = { id: 'A', revision: 1, connectionStatus: 'connected' }; state.pulse = 0; });
 const data = (cluster: string, leader: number, epoch: number) => ({ clusterId: cluster,
   controllerQuorum: { clusterId: cluster, leaderId: leader, epoch, voterIds: [1,2,3], source: 'describe_quorum' } });
