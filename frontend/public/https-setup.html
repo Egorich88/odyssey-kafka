@@ -1,14 +1,8 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><title>Odyssey · HTTPS</title>
+<link rel="stylesheet" href="/fonts/odyssey-display.css">
 <style>
-@font-face {
-  font-family: OdysseyDisplay;
-  /* Мастер использует фирменный шрифт и при открытии HTML с диска. */
-  src: url("data:font/woff2;base64,d09GMgABAAAAAANUAAoAAAAABlQAAAMIAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAWAqEJIM8ATYCJAMcCxAABCAFg3IHMBsrBVGUDEoU4CMhN9H60iZLTDFcXCjxvitduifpgQMCE+tt1htRn7AMgtEbABRguiBWhHXSugtQBVgR8bzsem0jCBOgzLPjA/n//83XxhafQIGGOqlzj7cAoywck9viAYZPNLL5P9kHlP88a2M1j4LoYDYHZwSyfqIdTCisR/DSzwBAFL2j/ucBcsNDIEQ5ngBAAqCREAAapQqAkxWBEkUkqaMnQJSqFnQe/6/mSi5BAOxQBSQzECzA3Y+fhkdWQHk3tA+R/zJyqGA2zsObzRaHy+RsNLmoC5o1FyNOUyAR5Gp5qp12svbpaoWKNIVRFMXBuLQ6DanqdDvrpO2yPJ9xKIoCcoYs22knyTEOgnFxU7RMFMoiX8VslXWiZkVxaJpDLpMJO1IDzTM84IwrghqXMktQaMiQq2g3yyGW80ihqNbOOqeXqFrmMAO0Gxn54E5CBjA040a+L/e+iP1hPWEwvnyQX4Jv328fpItfC/pEkb/qxWXYe7VdHOXb9wnzhQfYJhVKIh+Bp+v8xHBxS7goFk72Yjf2SXyhBJXnsLddEEVh5YJwfVyX2nkffrUO40AQHsO3delp0W7sE0Zvijb8KgAXzh27v3Kz/cL9wc2rLjxYvHclNfRr7+ZxEvbuvmoNvH88v/rymB7OPbWJ2CuIhbexFeMijK3cbv/ECLzu/vxwyaY/hSMrcTVu67Bwhj8s09/qKsIYDwQkAgAAIAAIDDR7s9lT9NWKyLcAvP4necsIHyBv3QNAIox0dpv2A/x9EiIhaakBADRW3uk1Gr+B1XL1+TsQAIt0JAAAAsdO+yB/kQfURYKFRyTFYUUKp0A0calBm7GakNDYAIkwB0SC2y6RNNVxkZLmrWgSsthds5SVIXUsNIzOha+8nK/FfLF7+ISI8vJSbZwAqbiaKqSNhqjoXEAMqx4ZGfnngKTDQgZDp4WiVOllGDGg1UK1OnWba0CrMaJuw8b0atcjT55UysKuVNwmlSBNht+uKFKrOo0x4mFDouYxZHX+BxCSa1n1tA+vSA4vAAAA") format("woff2");
-  font-weight: 400 700;
-  font-display: swap;
-}
 :root {
   color-scheme: dark;
   font: 16px/1.5 system-ui, sans-serif;
@@ -25,7 +19,7 @@ header, fieldset { display: flex; align-items: center; gap: .75rem; flex-wrap: w
 header { justify-content: space-between; font-weight: 650; }
 .brand, .setup-preferences { display: inline-flex; gap: .65rem; align-items: center; flex-wrap: wrap; }
 .brand svg { width: 44px; height: 44px; }
-.brand-name { font: 600 clamp(1.05rem, 3.5vw, 1.4rem)/1 OdysseyDisplay, "Century Gothic", "Segoe UI", sans-serif; letter-spacing: 1.6px; white-space: nowrap; }
+.brand-name { font: 400 clamp(1.05rem, 3.5vw, 1.4rem)/1 OdysseyDisplay, "Century Gothic", "Segoe UI", sans-serif; letter-spacing: 1.6px; white-space: nowrap; }
 h1, h2 { line-height: 1.2; }
 h1 { font-size: clamp(1.45rem, 5vw, 1.75rem); margin-block: 1.1rem .5rem; }
 h2 { font-size: 1.15rem; }

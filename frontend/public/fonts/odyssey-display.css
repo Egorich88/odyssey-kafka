@@ -1,0 +1,15 @@
+/* Единое подключение фирменного начертания без синтетической жирности. */
+@font-face {
+  font-family: "OdysseyDisplay";
+  src: url("./OdysseyDisplay.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+.sidebar-brand-name,
+.owner-gate__brand span,
+.welcome-subtitle,
+.brand-name {
+  font-synthesis: none;
+}

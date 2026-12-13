@@ -4,7 +4,7 @@ import { useCluster } from '../contexts/ClusterContext';
 import { useClusterHealth } from '../contexts/ClusterHealthContext';
 import { useDashboardControls } from '../contexts/DashboardControlsContext';
 import { useMonitorHistory } from './brokers/monitorHistory';
-import { useJmxAvailability, useJmxHistory } from './brokers/jmx';
+import { useJmxHistory } from './brokers/jmx';
 import { BrokerDistribution, BrokerLatency, BrokerMetrics, BrokerSummary } from './brokers/components/BrokerAnalytics';
 import { BrokerTopology } from './brokers/components/BrokerTopology';
 import { BrokerDrawer, Drawer } from './brokers/components/BrokerDrawer';
@@ -18,7 +18,7 @@ function BrokersWorkspace({ profile, snapshot, stale }: { profile: BrokerProfile
   const { t } = useTranslation();
   const { timeRange } = useDashboardControls();
   const { history, configured: sshConfigured } = useMonitorHistory(profile);
-  const jmxAvailability = useJmxAvailability(profile, snapshot);
+  const { jmxAvailability } = useClusterHealth();
   const jmx = useJmxHistory(profile, timeRange, snapshot);
   const [selection, setSelection] = useState<{ brokerId: number } | { topic: string } | null>(null);
   const brokers = useMemo(() => [...(snapshot.brokers ?? [])].sort((a, b) => a.id - b.id), [snapshot.brokers]);
@@ -40,7 +40,7 @@ function BrokersWorkspace({ profile, snapshot, stale }: { profile: BrokerProfile
           onBroker={selectBroker} onTopic={name => setSelection({ topic: name })} />
       </div>
       <div className="brokers-page-column brokers-page-column--metrics">
-        <BrokerMetrics sshConfigured={sshConfigured} jmxAvailability={jmxAvailability} samples={jmx} brokers={brokers} stale={stale} />
+        <BrokerMetrics history={history} range={timeRange} sshPending={sshConfigured === true && !Object.values(history).some(points => points.length > 0)} sshConfigured={sshConfigured} jmxAvailability={jmxAvailability} samples={jmx} brokers={brokers} stale={stale} />
         <BrokerLatency samples={jmx} />
         <BrokerDistribution brokers={brokers} available={Boolean(snapshot.brokerCountsComplete)} selected={brokerId} onSelect={selectBroker} />
       </div>

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FiActivity, FiBarChart2, FiCpu } from 'react-icons/fi';
+import { FiActivity, FiBarChart2, FiCpu, FiArrowDown, FiArrowUp } from 'react-icons/fi';
 import { FaJava } from 'react-icons/fa';
 import { SiApachekafka } from 'react-icons/si';
 import { FiMonitor } from 'react-icons/fi';
@@ -13,6 +13,8 @@ import PanelFullscreenButton from '../../overview/components/PanelFullscreenButt
 import type { Broker, BrokerSnapshot } from '../types';
 import { brokerDisk, formatDiskGB, formatDiskVolume, summarizeHostMetrics } from '../hostMetrics';
 import { diskCapacity } from '../utils';
+import { monitorTimeline, type MonitorHistory } from '../monitorHistory';
+import type { TimeRange } from '../../../components/page-header/types';
 
 function fullestBrokerDisk(brokers: Broker[]) {
   const disks = brokers.map(broker => ({ id: broker.id, ...diskCapacity([broker]) }));
@@ -150,23 +152,26 @@ export function MetricSparkline({ values, percentage, area = false, ceiling }: {
   </svg>;
 }
 
+type MetricHistory = { history?: MonitorHistory; range?: TimeRange };
+
 type MetricAvailability = {
   sshConfigured?: boolean;
+  sshPending?: boolean;
   jmxAvailability?: ReturnType<typeof useJmxAvailability>;
 };
 
-export function SourceCoverage({ name, count, total, configured }: {
-  name: string; count: number; total: number; configured?: boolean;
+export function SourceCoverage({ name, count, total, configured, pending = false }: {
+  name: string; count: number; total: number; configured?: boolean; pending?: boolean;
 }) {
   const { t } = useTranslation();
   const state = count > 0 ? (count === total ? 'full' : 'partial')
-    : configured === true ? 'down' : configured === false ? 'unconfigured' : 'unknown';
+    : configured === true ? (pending ? 'configured' : 'down') : configured === false ? 'unconfigured' : 'unknown';
   return <small className="broker-source-coverage" data-state={state} title={t('brokerMetrics.' + state)}>
-    {name} · {state === 'unconfigured' || state === 'unknown' ? t('brokerMetrics.' + state) : count + '/' + total}
+    {name} · {state === 'unconfigured' || state === 'unknown' || state === 'configured' ? t('brokerMetrics.' + state) : count + '/' + total}
   </small>;
 }
 
-export function BrokerMetrics({ brokers, stale, samples = [], sshConfigured, jmxAvailability }: MetricAvailability & { brokers: Broker[]; stale: boolean; samples?: JmxSample[] }) {
+export function BrokerMetrics({ brokers, stale, samples = [], history = {}, range = { type:'relative', id:'15m' }, sshConfigured, sshPending, jmxAvailability }: MetricAvailability & MetricHistory & { brokers: Broker[]; stale: boolean; samples?: JmxSample[] }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   return <BrokerPanel title={t(expanded ? 'brokersPage.metricsExpanded' : 'brokersPage.metricsTotal')}
@@ -174,16 +179,16 @@ export function BrokerMetrics({ brokers, stale, samples = [], sshConfigured, jmx
     {expanded ? brokers.map(broker =>
       <section key={broker.id} className="brokers-metric-row" aria-label={t('brokersPage.brokerTitle', { id: broker.id })}>
         <h3>{t('brokersPage.brokerTitle', { id: broker.id })}<span>{broker.address}</span></h3>
-        <BrokerMetricCards sshConfigured={sshConfigured} jmxAvailability={jmxAvailability} brokers={[broker]} stale={stale} samples={samples.filter(sample => sample.brokerId === broker.id)} />
+        <BrokerMetricCards history={history} range={range} sshConfigured={sshConfigured} sshPending={sshPending} jmxAvailability={jmxAvailability} brokers={[broker]} stale={stale} samples={samples.filter(sample => sample.brokerId === broker.id)} />
       </section>
-    ) : <BrokerMetricCards sshConfigured={sshConfigured} jmxAvailability={jmxAvailability} brokers={brokers} stale={stale} samples={samples} />}
+    ) : <BrokerMetricCards history={history} range={range} sshConfigured={sshConfigured} sshPending={sshPending} jmxAvailability={jmxAvailability} brokers={brokers} stale={stale} samples={samples} />}
   </BrokerPanel>;
 }
 
-function BrokerMetricCards({ brokers, stale, samples, sshConfigured, jmxAvailability }: MetricAvailability & { brokers: Broker[]; stale: boolean; samples: JmxSample[] }) {
+function BrokerMetricCards({ brokers, stale, samples, history, range, sshConfigured, sshPending, jmxAvailability }: MetricAvailability & { history: MonitorHistory; range: TimeRange; brokers: Broker[]; stale: boolean; samples: JmxSample[] }) {
   const { t, i18n } = useTranslation();
   const na = t('brokersPage.na');
-  const fmt = (n: number | null, unit = '') => n == null ? na : new Intl.NumberFormat(i18n.language, {maximumFractionDigits: 1}).format(n) + unit;
+  const fmt = (n: number | null, unit = '') => n == null ? na : new Intl.NumberFormat(i18n.language, {maximumFractionDigits: unit.includes('MiB/s') ? 3 : 1}).format(n) + unit;
   const hosts = stale ? [] : brokers.filter(b => b.hostMetrics?.hostId);
   const systems = hosts.map(b => summarizeHostMetrics([b]));
   const maximum = (values: (number | null)[]) => {
@@ -198,35 +203,43 @@ function BrokerMetricCards({ brokers, stale, samples, sshConfigured, jmxAvailabi
   const rings = [maximum(systems.map(s => s.cpu)), maximum(systems.map(s => s.memory)), peak?.disk.percent ?? null];
   const buckets = jmxBuckets(samples);
   const latest = buckets.findLast(bucket => bucket.measuredAt !== null);
+  // Сборщики отвечают асинхронно: граница окна графика не обнуляет свежие данные других брокеров.
   const recent = new Map<number, JmxSample>();
+  const measurements = new Map<number, JmxSample>();
+  const latestAt = Math.max(...samples.map(sample => Date.parse(sample.at)).filter(Number.isFinite));
+  const freshness = 3 * (jmxAvailability?.intervalSeconds ?? 30) * 1000;
+  const brokerIds = new Set(brokers.map(broker => broker.id));
   for (const sample of samples) {
-    if (!latest || Math.floor(Date.parse(sample.at)/30000) !== Math.floor(latest.timestamp/30000)) continue;
+    if (!brokerIds.has(sample.brokerId) || !Number.isFinite(Date.parse(sample.at))) continue;
     if (!recent.has(sample.brokerId) || sample.at > recent.get(sample.brokerId)!.at) recent.set(sample.brokerId, sample);
+    if (sample.status === 'connected' && sample.values && (!measurements.has(sample.brokerId) || sample.at > measurements.get(sample.brokerId)!.at)) measurements.set(sample.brokerId, sample);
   }
-  const connected = [...recent.values()].filter(s => s.status === 'connected' && s.values);
-  const heap = connected.filter(s => s.values!['jvm.heap.max'] > 0 && s.values!['jvm.heap.used'] >= 0);
-  const used = heap.reduce((n,s) => n+s.values!['jvm.heap.used'],0);
-  const limit = heap.reduce((n,s) => n+s.values!['jvm.heap.max'],0);
+  const connected = [...measurements.values()].filter(sample => sample.status === 'connected' && sample.values && latestAt - Date.parse(sample.at) <= freshness);
+  const current = jmxBuckets(connected, true).at(-1);
   const sum = (values: number[]) => values.length ? values.reduce((a,b)=>a+b,0) : null;
   const versions = new Map<string, number[]>();
   for (const { vmVersion, brokerId } of connected) {
     if (vmVersion) versions.set(vmVersion, [...(versions.get(vmVersion) ?? []), brokerId]);
   }
-  const kafkaVersions = [...new Set((stale ? [] : brokers).map(kafkaVersion).filter(version => /^\d+\.\d+/.test(version)))];
+  const kafkaVersions = new Map<string, number[]>();
+  for (const broker of stale ? [] : brokers) {
+    const version = kafkaVersion(broker);
+    if (/^\d+\.\d+/.test(version)) kafkaVersions.set(version, [...(kafkaVersions.get(version) ?? []), broker.id]);
+  }
   const previous = new Map<number, JmxSample>();
   for (const sample of samples) {
-    const current = recent.get(sample.brokerId);
+    const current = measurements.get(sample.brokerId);
     if (current && sample.at < current.at && sample.at > (previous.get(sample.brokerId)?.at ?? '')) {
       previous.set(sample.brokerId, sample);
     }
   }
   const gcRates = connected.flatMap(sample => {
     const prior = previous.get(sample.brokerId);
-    if (!prior?.values || prior.status !== 'connected' || prior.values['jvm.StartTime'] !== sample.values!['jvm.StartTime']) return [];
+    if (!prior?.values || prior.status !== 'connected' || !Number.isFinite(prior.values['jvm.StartTime']) || prior.values['jvm.StartTime'] <= 0 || prior.values['jvm.StartTime'] !== sample.values!['jvm.StartTime']) return [];
     const seconds = (Date.parse(sample.at) - Date.parse(prior.at)) / 1000;
     return Object.entries(sample.values!).flatMap(([key, value]) => {
       const before = prior.values![key];
-      return key.endsWith('.CollectionTime') && before >= 0 && value >= before && seconds > 0
+      return key.endsWith('.CollectionTime') && Number.isFinite(before) && Number.isFinite(value) && before >= 0 && value >= before && seconds > 0 && seconds * 1000 <= freshness
         ? [(value - before) / seconds] : [];
     });
   });
@@ -236,45 +249,99 @@ function BrokerMetricCards({ brokers, stale, samples, sshConfigured, jmxAvailabi
     <div className="broker-source-row" key={label} title={hint}><span>{label}</span><strong data-healthy={healthy}>{value}</strong></div>;
   const connectedCount = jmxAvailability
     ? brokers.filter(broker => jmxAvailability.statuses[broker.id] === 'connected').length
-    : connected.length;
-  const heading = (label: string, icon: ReactNode, hint: string) => <h3>{icon} {label}
-    <PanelInfo title={label} description={t('brokerMetrics.' + hint)} /></h3>;
-  const jmxStatus = <SourceCoverage name="JMX" count={stale ? 0 : connectedCount} total={brokers.length} configured={jmxAvailability?.configured} />;
+    : [...recent.values()].filter(sample => sample.status === 'connected' && latestAt - Date.parse(sample.at) <= freshness).length;
+  const heading = (label: string, icon: ReactNode, hint: string, status: ReactNode) =>
+    <header className="broker-source-heading"><h3>{icon}<span>{label}</span>
+      <PanelInfo title={label} description={t('brokerMetrics.' + hint)} /></h3>{status}</header>;
+  const idsLabel = (ids: number[]) => {
+    const sorted = [...new Set(ids)].sort((a,b) => a-b), groups: string[] = [];
+    for (let i=0;i<sorted.length;i++) {
+      const start=sorted[i]; while (i+1<sorted.length && sorted[i+1]===sorted[i]+1) i++;
+      groups.push('№'+start+(sorted[i]===start?'':'–'+sorted[i]));
+    }
+    return groups.join(', ');
+  };
+  const versionList = (label: string, groups: Map<string, number[]>, java = false) => <div className="broker-java-versions" data-java={java}>
+    <span>{label}</span>{groups.size ? [...groups].sort((a,b)=>b[1].length-a[1].length || a[0].localeCompare(b[0])).map(([version, ids]) => <div key={version}>
+      {(java || groups.size > 1) && <small>{idsLabel(ids)}</small>}<strong>{version}</strong>
+    </div>) : <div><strong>{na}</strong></div>}
+  </div>;
+  const memory = (area: 'heap' | 'nonHeap') => {
+    const rows = connected.filter(sample => Number.isFinite(sample.values!['jvm.'+area+'.used']) && sample.values!['jvm.'+area+'.used'] >= 0);
+    const used = sum(rows.map(sample => sample.values!['jvm.'+area+'.used']));
+    const knownMax = rows.length > 0 && rows.every(sample => Number.isFinite(sample.values!['jvm.'+area+'.max']) && sample.values!['jvm.'+area+'.max'] > 0 && sample.values!['jvm.'+area+'.used'] <= sample.values!['jvm.'+area+'.max']);
+    const max = knownMax ? sum(rows.map(sample => sample.values!['jvm.'+area+'.max'])) : null;
+    const unit = area === 'heap' ? ' GB' : ' MB', divisor = area === 'heap' ? 1e9 : 1e6;
+    const text = used === null ? na : fmt(used/divisor) + (max === null ? unit+' / '+na : ' / '+fmt(max/divisor,unit)+' ('+fmt(used/max*100,'%')+')');
+    return <div className="broker-memory" data-area={area}>
+      {row(t('brokerMetrics.'+area),text)}
+      {max !== null && used !== null ? <progress aria-label={t('brokerMetrics.'+area)} max={max} value={used}/> : <div className="broker-memory-unknown"/>}
+    </div>;
+  };
+  const network = summarizeHostMetrics(hosts);
+  const networkHistory = monitorTimeline(history,brokers.map(broker=>broker.id),range);
+  const jmxStatus = <SourceCoverage name="JMX" count={stale ? 0 : connectedCount} total={brokers.length} configured={jmxAvailability?.configured} pending={Boolean(jmxAvailability && !jmxAvailability.stale && !brokers.some(broker => jmxAvailability.statuses[broker.id]))} />;
   const lastMeasurement = latest?.measuredAt != null && (latest !== buckets.at(-1) || stale || connectedCount === 0)
     ? <small>{t('brokerMetrics.updated', { time: new Date(latest.measuredAt).toLocaleString(i18n.language) })}</small>
     : null;
   return <div className="broker-source-grid">
-      <section>{heading(t('brokersPage.infrastructure'), <FiMonitor aria-hidden />, 'sshInfo')}<SourceCoverage name="SSH" count={hosts.length} total={brokers.length} configured={sshConfigured} />
+      <section>{heading(t('brokersPage.infrastructure'), <FiMonitor aria-hidden />, 'sshInfo', <SourceCoverage name="SSH" count={hosts.length} total={brokers.length} configured={sshConfigured} pending={sshPending} />)}
         <div className="broker-infrastructure-layout"><div className="broker-resource-rings" title={t('brokersPage.disk') + ' · ' + fmt(rings[2], '%')}><svg viewBox="0 0 100 100" aria-hidden>{rings.map((v,i)=><g key={i} transform="rotate(-90 50 50)" fill="none" strokeWidth="7">
           <circle cx="50" cy="50" r={45-i*10} stroke="var(--border-color)" />
           {v != null && v > 0 && <circle cx="50" cy="50" r={45-i*10} pathLength="100" stroke={['var(--accent-color)','var(--brokers-replica-color)','var(--success-color)'][i]} strokeDasharray={Math.min(100,v)+' 100'} strokeLinecap="round" />}
         </g>)}</svg><div className="broker-ring-label"><b>{hosts.length}/{brokers.length}</b><small>{t('brokersPage.brokers')}</small></div></div>
         <div className="broker-infrastructure-values">{rings.map((v,i)=>row(t('brokersPage.'+['cpu','memory','disk'][i]),i === 2 && peak ? formatDiskVolume(peak.disk, number) : fmt(v,'%'), false,
           i === 2 && peak ? t('brokersPage.brokerTitle', { id: peak.id }) + ' · ' + t('monitoring.' + peak.disk.source) + ' · ' + fmt(v,'%') : undefined))}</div></div>
-        {row(t('brokersPage.network'),fmt(summarizeHostMetrics(hosts).network,' MiB/s'))}
+        <div className="broker-traffic-heading">{row(t('brokersPage.network'),fmt(network.network,' MiB/s'))}<PanelInfo title={t('brokersPage.network')} description={t('brokerMetrics.networkInfo')}/></div>
+        <TrafficCards incoming={network.networkIn} outgoing={network.networkOut}
+          incomingHistory={networkHistory.map(point=>({at:point.at,value:point.networkIn}))}
+          outgoingHistory={networkHistory.map(point=>({at:point.at,value:point.networkOut}))}/>
       </section>
-      <section>{heading('JVM', <FaJava aria-hidden />, 'jvmInfo')}{jmxStatus}{lastMeasurement}
-        <div className="broker-java-versions"><span>{t('brokersPage.javaVersion')}</span>
-          {versions.size ? [...versions].map(([version, ids]) => <div key={version}><strong>{version}</strong>
-            <small>{ids.sort((a, b) => a - b).map(id => 'B№' + id).join(', ')}</small></div>) : <div><strong>{na}</strong></div>}
-        </div>
-        {row('Heap Memory', limit > 0 ? fmt(used/1e9) + ' / ' + fmt(limit/1e9,' GB') + ' (' + fmt(used/limit*100,'%') + ')' : na)}
-        {limit > 0 && <progress aria-label="Heap Memory" max={limit} value={used} />}
-        {row(t('brokersPage.threads'),fmt(sum(connected.flatMap(s=>s.values!['jvm.ThreadCount'] ?? []))))}
+      <section>{heading('JVM', <FaJava aria-hidden />, 'jvmInfo', jmxStatus)}{lastMeasurement}
+        <div className="broker-jvm-content">
+        {versionList(t('brokerMetrics.javaVersions'), versions, true)}
+        {memory('heap')}{memory('nonHeap')}
         {row(t('brokerMetrics.gc'),fmt(sum(gcRates),' ms/s'))}
+        <div className="broker-source-trend broker-threads">
+          {row(t('brokersPage.threads'),fmt(sum(connected.flatMap(sample=>sample.values!['jvm.ThreadCount'] ?? []))))}
+          <MetricSparkline area percentage={false} values={buckets.map(bucket=>({at:bucket.timestamp,value:bucket.threads}))}/>
+        </div></div>
       </section>
-      <section>{heading('Apache Kafka', <SiApachekafka aria-hidden />, 'kafkaInfo')}{jmxStatus}{lastMeasurement}
-        {row(t('brokersPage.version'), kafkaVersions.join(', ') || na)}
-        <div className="broker-source-trend">
-          {row(t('brokerMetrics.requestRate'), fmt(latest?.requestRate ?? null, ' requests/sec'))}
+      <section>{heading('Apache Kafka', <SiApachekafka aria-hidden />, 'kafkaInfo', jmxStatus)}{lastMeasurement}
+        <div className="broker-kafka-content">
+        {versionList(t('brokersPage.version'), kafkaVersions)}
+        <div className="broker-source-trend broker-request-rate">
+          {row(t('brokerMetrics.requestRate'), fmt(current?.requestRate ?? null, ' ' + t('brokerMetrics.requestsUnit')))}
           <MetricSparkline percentage={false} values={buckets.map(bucket => ({ at: bucket.timestamp, value: bucket.requestRate }))} />
         </div>
-        <div className="broker-latency-label">{t('brokerMetrics.requestLatency')} <PanelInfo title={t('brokerMetrics.requestLatency')} description={t('brokersPage.latencyInfo')} /></div>
-        {(['produce','fetch'] as const).map(k=><div key={k} className="broker-source-trend" data-series={k}>{row(t('brokerMetrics.' + k),fmt(latest?.[k] ?? null,' ms'))}
+        <div className="broker-kafka-traffic"><div className="broker-traffic-heading"><span>{t('brokerMetrics.kafkaTraffic')}</span><PanelInfo title={t('brokerMetrics.kafkaTraffic')} description={t('brokerMetrics.trafficInfo')}/></div>
+        <TrafficCards kafka incoming={current?.incoming == null ? null : current.incoming / 2**20} outgoing={current?.outgoing == null ? null : current.outgoing / 2**20}
+          incomingHistory={buckets.map(bucket=>({at:bucket.timestamp,value:bucket.incoming == null ? null : bucket.incoming / 2**20}))}
+          outgoingHistory={buckets.map(bucket=>({at:bucket.timestamp,value:bucket.outgoing == null ? null : bucket.outgoing / 2**20}))}/>
+        </div>
+        <div className="broker-kafka-latency"><div className="broker-latency-label">{t('brokerMetrics.requestLatency')} <PanelInfo title={t('brokerMetrics.requestLatency')} description={t('brokersPage.latencyInfo')} /></div>
+        {(['produce','fetch'] as const).map(k=><div key={k} className="broker-source-trend" data-series={k}>{row(t('brokerMetrics.' + k),fmt(current?.[k] ?? null,' ms'))}
           <MetricSparkline percentage={false} values={buckets.map(b=>({at:b.timestamp,value:b[k]}))}/></div>)}
+        </div>
         {row(t('brokersPage.errorsRate'), fmt(errorsPerSecond), errorsPerSecond === 0, t('brokersPage.errorsRateInfo'))}
+        </div>
       </section>
     </div>;
+}
+
+function TrafficCards({ incoming, outgoing, incomingHistory, outgoingHistory, kafka = false }: {
+  incoming: number | null; outgoing: number | null; kafka?: boolean;
+  incomingHistory: {at:number;value:number|null}[]; outgoingHistory: {at:number;value:number|null}[];
+}) {
+  const {t,i18n}=useTranslation();
+  const format=new Intl.NumberFormat(i18n.language,{maximumFractionDigits:3});
+  return <div className="broker-traffic-cards">{[
+    {key:'in',icon:FiArrowDown,value:incoming,points:incomingHistory,label:kafka?'Bytes In':t('brokerMetrics.incoming')},
+    {key:'out',icon:FiArrowUp,value:outgoing,points:outgoingHistory,label:kafka?'Bytes Out':t('brokerMetrics.outgoing')},
+  ].map(({key,icon:Icon,value,points,label})=><div key={key} data-direction={key}>
+    <span><Icon aria-hidden/>{label}</span><strong>{value == null ? t('brokersPage.na') : format.format(value)+' MiB/s'}</strong>
+    <MetricSparkline area percentage={false} values={points}/>
+  </div>)}</div>;
 }
 
 export function BrokerLatency({samples=[]}: {samples?: JmxSample[]}) {

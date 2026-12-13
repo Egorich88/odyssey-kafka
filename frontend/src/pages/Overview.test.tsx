@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import axios from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RELATIVE_TIME_RANGES } from '../components/page-header/constants';
 import type { TimeRange } from '../components/page-header/types';
 import Overview from './Overview';
 import EventsPanel from './overview/components/EventsPanel';
+import type { JmxSample } from './brokers/jmx';
 
-const { cluster, dashboard } = vi.hoisted(() => ({
+const { cluster, dashboard, jmxSource, throughput } = vi.hoisted(() => ({
   cluster: { id: 'test-cluster', brokers: 'kafka.test:9092' },
+  jmxSource: { samples: [] as JmxSample[] },
+  throughput: vi.fn(),
   dashboard: {
     timeRange: { type: 'relative', id: '15m', label: '15 минут' } as TimeRange,
     registerRefreshHandler: vi.fn(),
@@ -26,7 +29,8 @@ vi.mock('../contexts/DashboardControlsContext', () => ({
   useDashboardControls: () => dashboard,
 }));
 
-vi.mock('./overview/components/ThroughputPanel', () => ({ default: () => null }));
+vi.mock('./brokers/jmx', async original => ({ ...await original<typeof import('./brokers/jmx')>(), useJmxHistory: () => jmxSource.samples }));
+vi.mock('./overview/components/ThroughputPanel', () => ({ default: (props: unknown) => { throughput(props); return null; } }));
 vi.mock('./overview/components/TopicsPanel', () => ({ default: () => null }));
 vi.mock('./overview/components/ConsumerLagPanel', () => ({ default: () => null }));
 vi.mock('./overview/components/ClusterHealthPanel', () => ({ default: () => null }));
@@ -44,6 +48,8 @@ function eventsResponse(message = 'Тестовое событие') {
 
 beforeEach(() => {
   request.mockReset();
+  throughput.mockClear();
+  jmxSource.samples = [];
   request.mockImplementation(async (url) => {
     const { pathname } = new URL(url, 'http://odyssey.test');
     switch (pathname) {
@@ -129,4 +135,21 @@ it('обновляет панели, даже если запрос списка
   render(<Overview />);
 
   expect(await screen.findByText('Событие после обновления')).toBeTruthy();
+});
+
+const ioSample = (brokerId: number, second: number, values: Record<string, number>): JmxSample => ({
+  brokerId, at: new Date(second * 1000).toISOString(), status: 'connected', values,
+});
+it.each([
+  { name: 'без JMX', samples: [], jmx: false },
+  { name: 'только метрики JVM', samples: [ioSample(1, 1, { 'jvm.Uptime': 1000 })], jmx: false },
+  { name: 'метрики In и Out у разных брокеров', samples: [ioSample(1, 1, { 'kafka.BytesInPerSec': 10 }), ioSample(2, 1, { 'kafka.BytesOutPerSec': 20 })], jmx: false },
+  { name: 'обе метрики у одного брокера, включая реальные нули', samples: [ioSample(1, 1, { 'kafka.BytesInPerSec': 0, 'kafka.BytesOutPerSec': 0 })], jmx: true },
+  { name: 'есть исторический замер, в последнем интервале данных нет', samples: [ioSample(1, 1, { 'kafka.BytesInPerSec': 10, 'kafka.BytesOutPerSec': 20 }), ioSample(1, 31, { 'jvm.Uptime': 1000 })], jmx: true },
+])('выбирает источник пропускной способности: $name', async scenario => {
+  jmxSource.samples = scenario.samples;
+  render(<Overview />);
+  await screen.findByText('Тестовое событие');
+  await waitFor(() => expect(throughput.mock.lastCall?.[0].jmx).toBe(scenario.jmx));
+  if (scenario.jmx) expect(throughput.mock.lastCall?.[0].data.some((point: { covered: number }) => point.covered > 0)).toBe(true);
 });

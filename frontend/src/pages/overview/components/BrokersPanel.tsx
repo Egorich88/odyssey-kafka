@@ -16,11 +16,12 @@
 
 import { brokerDisk, formatDiskGB, summarizeHostMetrics } from '../../brokers/hostMetrics';
 import type { BrokerHostMetrics } from '../../brokers/types';
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FiAlertTriangle, FiGitBranch, FiLayers, FiUsers, FiTrendingUp } from 'react-icons/fi';
 import { LuChartNoAxesColumnIncreasing, LuCrown } from 'react-icons/lu';
 import PanelInfo from '../../../components/common/PanelInfo';
+import OdysseyTooltip from '../../../components/common/OdysseyTooltip';
 import PanelFullscreenButton from './PanelFullscreenButton';
 import BrokerDetails, { BrokerDetailsBoundary } from './BrokerDetails';
 import BrokerResourceRing from './BrokerResourceRing';
@@ -76,6 +77,7 @@ const statusOf = (broker: Broker) =>
 export default function BrokersPanel({ data, loading = false }: BrokersPanelProps): JSX.Element {
   const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(false);
+  const metricTooltipId = useId();
   const brokerListRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (brokerListRef.current) return fitBrokerTableViewport(brokerListRef.current);
@@ -114,7 +116,7 @@ export default function BrokersPanel({ data, loading = false }: BrokersPanelProp
   const peakDisk = validDisks.reduce<(typeof validDisks)[number] | undefined>((peak, disk) =>
     !peak || disk.used / disk.total > peak.used / peak.total ? disk : peak, undefined);
   const diskCoverage = system.storage.percent !== null ? system.storage.covered : validDisks.length;
-  const measured = brokers.flatMap(broker => hasValue(broker.cpu) ? [{ id: broker.id, cpu: broker.cpu }] : []);
+  const measured = brokers.flatMap(broker => hasValue(broker.cpu) && broker.cpu <= 100 ? [{ id: broker.id, cpu: broker.cpu }] : []);
   const peak = measured.reduce<typeof measured[number] | null>((max, entry) =>
     !max || entry.cpu > max.cpu ? entry : max, null);
   const peakBroker = peak ? rows.find(({ broker }) => broker.id === peak.id) : undefined;
@@ -127,13 +129,31 @@ export default function BrokersPanel({ data, loading = false }: BrokersPanelProp
   const diskText = (disk: { used: number; total: number } | null) => disk
     ? formatDiskGB(disk.used, format) + ' / ' + formatDiskGB(disk.total, format) + ' GB'
     : unavailable;
+  const hosts = new Map<string, BrokerHostMetrics>();
+  for (const broker of brokers) if (broker.hostMetrics?.hostId) {
+    const host = broker.hostMetrics;
+    hosts.set(host.hostId!, { ...hosts.get(host.hostId!), ...host });
+  }
+  let cores = 0, usedCores = 0, ramUsed = 0, ramTotal = 0;
+  for (const host of hosts.values()) {
+    if (hasValue(host.cpu) && host.cpu <= 100 && hasValue(host.logicalCpus) && host.logicalCpus > 0) {
+      cores += host.logicalCpus; usedCores += host.cpu / 100 * host.logicalCpus;
+    }
+    if (hasValue(host.ramUsed) && hasValue(host.ramTotal) && host.ramTotal > 0 && host.ramUsed <= host.ramTotal) {
+      ramUsed += host.ramUsed; ramTotal += host.ramTotal;
+    }
+  }
+  // Числа и кольца используют одну долю ресурсов до округления для отображения.
   const metrics = [
-    { key: 'cpu', value: system.cpu ?? (measured.length ? measured.reduce((sum, entry) => sum + entry.cpu, 0) / measured.length : null),
-      detail: peak ? t('brokerOverview.cpuPeak', { value: percent(peak.cpu), id: peak.id }) : null },
-    { key: 'memory', value: system.memory, detail: null },
-    { key: 'disk', value: system.storage.percent ?? (peakDisk ? peakDisk.used / peakDisk.total * 100 : null),
-      detail: null },
+    { key:'cpu', value:cores > 0 ? usedCores / cores * 100 : measured.length ? measured.reduce((sum, entry) => sum + entry.cpu, 0) / measured.length : null },
+    { key:'memory', value:ramTotal > 0 ? ramUsed / ramTotal * 100 : null },
+    { key:'disk', value:system.storage.percent ?? (peakDisk ? peakDisk.used / peakDisk.total * 100 : null) },
   ];
+  const resourceText = (key: string, value: number | null) => key === 'cpu' && cores > 0
+    ? number(usedCores) + ' / ' + number(cores) + ' ' + label('cores')
+    : key === 'memory' && ramTotal > 0 ? number(ramUsed / 1e9) + ' / ' + number(ramTotal / 1e9) + ' GB'
+    : key === 'disk' ? diskText(system.storage.percent !== null ? system.storage : peakDisk ?? null) : percent(value);
+  const panelDescription = [label('description'), label('aggregationInfo')].join('\n');
   const summary = [
     { key: 'leaders', icon: FiTrendingUp, value: number(data?.leaders) },
     { key: 'replicas', icon: FiLayers, value: number(data?.replicasTotal) },
@@ -155,7 +175,7 @@ export default function BrokersPanel({ data, loading = false }: BrokersPanelProp
         <div className="panel-title-with-info">
           <BrokerIcon aria-hidden="true" />
           <span>{t('brokers')}</span>
-          <PanelInfo title={t('brokers')} description={label('description')} />
+          <PanelInfo title={t('brokers')} description={panelDescription} tooltipClassName="broker-overview-tooltip" />
         </div>
       </div>
       {loading || !brokers.length ? (
@@ -172,17 +192,15 @@ export default function BrokersPanel({ data, loading = false }: BrokersPanelProp
               </svg>
               <div className="broker-overview-count">
                 <strong>{number(brokers.length)}</strong>
-                <span>{label('count')}</span>
-                <small className="broker-overview-online">{t('brokerOverview.onlineCount', { count: brokers.filter(broker => statusOf(broker) === 'online').length })}</small>
+
               </div>
+              <div className="broker-overview-caption"><span>{label('count')}</span><small className="broker-overview-online">{t('brokerOverview.onlineRatio', { online: brokers.filter(broker => statusOf(broker) === 'online').length, total: brokers.length })}</small></div>
             </div>
-            <dl className="broker-overview-legend">
-              {metrics.map(({ key, value, detail }) => (
+            <div className="broker-overview-resource-block"><h3>{label('resources')}</h3><dl className="broker-overview-legend">
+              {metrics.map(({ key, value }) => (
                 <div key={key} className={'broker-metric-' + key}>
                   <dt>{label(key)}</dt>
-                  <dd className="broker-overview-legend-value"><strong className={value === null ? 'is-unavailable' : undefined}>{key === 'disk' ? diskText(system.storage.percent !== null ? system.storage : peakDisk ?? null) : percent(value)}</strong></dd>
-                  {key === 'disk' && <dd className="broker-overview-legend-detail"><small>{t('brokerOverview.usedAvailable')}</small></dd>}
-                  {detail && <dd className="broker-overview-legend-detail"><small>{detail}</small></dd>}
+                  <dd className="broker-overview-legend-value"><strong className={value === null ? 'is-unavailable' : undefined}>{resourceText(key, value)}</strong></dd>
                   {key === 'disk' && diskCoverage < brokers.length && (
                     <dd className="broker-overview-legend-detail">
                       <small>{t('brokerOverview.coverage', { available: diskCoverage, total: brokers.length })}</small>
@@ -190,7 +208,7 @@ export default function BrokersPanel({ data, loading = false }: BrokersPanelProp
                   )}
                 </div>
               ))}
-            </dl>
+            </dl></div>
           </div>
           <div className="broker-overview-table-wrap" tabIndex={0} aria-label={t('brokers')} ref={brokerListRef}>
             <table className="broker-overview-table">
@@ -233,16 +251,18 @@ export default function BrokersPanel({ data, loading = false }: BrokersPanelProp
               })}</tbody>
             </table>
           </div>
-          <dl className="broker-overview-kpis">
-            {summary.map(({ key, icon: Icon, value }) => (
-              <div key={key}><dt><Icon aria-hidden="true" />{label(key)}<PanelInfo title={label(key)} description={t('brokerOverview.' + key + 'Info')} /></dt><dd>{value}</dd></div>
-            ))}
-          </dl>
+
         </div>
       )}
       </>}
       {!expanded && (
         <div className="broker-overview-footer">
+          <dl className="broker-overview-kpis">
+            {summary.map(({ key, icon: Icon, value }) => (
+              <div key={key} data-tooltip-id={metricTooltipId} data-tooltip-content={label(key + 'Info')} tabIndex={0}><dt><Icon aria-hidden="true" />{label(key)}</dt><dd data-state={value === unavailable ? 'unknown' : key === 'urp' ? data?.underReplicated === 0 ? 'healthy' : 'critical' : undefined}>{value}</dd></div>
+            ))}
+          </dl>
+          <div className="broker-overview-peak" data-tooltip-id={metricTooltipId} data-tooltip-content={label('peakInfo')} tabIndex={0}>
           <span><LuChartNoAxesColumnIncreasing aria-hidden="true" />{label('peak')}</span>
           {peak && peakBroker ? (
             <span className="broker-overview-peak-values">
@@ -254,8 +274,10 @@ export default function BrokersPanel({ data, loading = false }: BrokersPanelProp
               </b></span>
             </span>
           ) : <strong>{unavailable}</strong>}
+          </div>
         </div>
       )}
+      <OdysseyTooltip id={metricTooltipId} place="top" />
       <div ref={controlsRef} className={expanded ? 'broker-details-controls' : 'broker-overview-expand'}>
         <PanelFullscreenButton expandLabel={label('expandPanel')} collapseLabel={label('collapse')}
           onFullscreenChange={setExpanded} />

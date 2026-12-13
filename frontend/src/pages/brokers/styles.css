@@ -72,11 +72,11 @@
 .brokers-status[data-status="skewed"] { color: var(--warning-color, #c98912); }
 
 .brokers-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
-.brokers-metrics-total, .brokers-metric-row h3 { margin: 0; font-size: .92rem; font-weight: 650; }
+.brokers-metrics-total, .brokers-metric-row > h3 { margin: 0; font-size: .92rem; font-weight: 650; }
 .brokers-metrics-total { margin-top: 12px; }
 .brokers-metric-row { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border-color); }
-.brokers-metric-row h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
-.brokers-metric-row h3 span { color: var(--text-secondary); font-size: .8rem; font-weight: 400; overflow-wrap: anywhere; }
+.brokers-metric-row > h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.brokers-metric-row > h3 span { color: var(--text-secondary); font-size: .8rem; font-weight: 400; overflow-wrap: anywhere; }
 .brokers-page-panel.is-panel-fullscreen:has(.brokers-metric-row) > .panel-header {
     position: sticky;
     top: 0;
@@ -400,7 +400,7 @@
 .broker-source-grid section:nth-child(2) { --source:var(--brokers-replica-color); }
 .broker-source-grid h3 {font-size:.9rem;margin:0 0 5px;}
 .broker-source-grid small {color:var(--text-secondary);}
-.broker-source-row {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;padding:6px 0;border-top:1px solid var(--border-color);font-size:.8rem;overflow-wrap:anywhere;}
+.broker-source-row {line-height:1.4;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;padding:6px 0;border-top:1px solid var(--border-color);font-size:.8rem;overflow-wrap:anywhere;}
 .broker-resource-rings {display:grid;place-items:center;margin:4px auto;max-width:112px;}
 .broker-resource-rings > * {grid-area:1/1;}
 .broker-resource-rings svg,.broker-source-grid progress {width:100%;}
@@ -412,7 +412,7 @@
 .broker-source-grid section {--metric-color:var(--source);}
 .broker-source-grid {margin-top:4px;}
 .broker-source-grid section {border-color:color-mix(in srgb,var(--source) 27%,var(--border-color));}
-.broker-source-grid h3 {display:flex;align-items:center;gap:8px;margin-bottom:12px;}
+.broker-source-grid h3 {display:flex;align-items:center;gap:6px;margin:0;font-size:.875rem;line-height:1.3;min-width:0;}
 .broker-source-grid h3 svg {
     width: 20px;
     height: 20px;
@@ -432,10 +432,9 @@
 .broker-infrastructure-values .broker-source-row {border:0;}
 .broker-infrastructure-values .broker-source-row:nth-child(1) {--metric-color:var(--accent-color);}
 .broker-infrastructure-values .broker-source-row:nth-child(2) {--metric-color:var(--brokers-replica-color);}
-.broker-source-grid section:first-child > .broker-source-row:last-child {margin-top:12px;padding-top:14px;}
-.broker-source-grid section:nth-child(2) .broker-source-row:nth-child(3),
-.broker-source-grid section:nth-child(2) .broker-source-row:nth-child(4),
-.broker-source-grid section:nth-child(3) .broker-source-row {display:grid;gap:5px;padding-block:7px;}
+.broker-source-grid section:first-child > .broker-source-row:last-child {margin-top:8px;padding-top:8px;}
+.broker-source-grid .broker-source-trend .broker-source-row { display:grid; gap:4px; padding-block:8px; padding-inline-end:62px; }
+.broker-source-grid section:nth-child(2) > .broker-source-row:has(+ progress) { display:grid; gap:4px; padding-block:8px; }
 .broker-source-grid progress {height:6px;appearance:none;border:0;border-radius:10px;overflow:hidden;background:var(--border-color);margin-bottom:9px;}
 .broker-source-grid progress::-webkit-progress-bar {background:var(--border-color);}
 .broker-source-grid progress::-webkit-progress-value {background:linear-gradient(90deg,var(--brokers-replica-color),color-mix(in srgb,var(--brokers-replica-color) 75%,white));}
@@ -446,7 +445,7 @@
 .broker-source-trend[data-series="fetch"] {--metric-color:var(--success-color);}
 .broker-source-grid section:nth-child(3) > .broker-source-row:last-child {display:flex;}
 .broker-source-grid .broker-resource-rings {max-width:144px;margin:auto;}
-.broker-source-grid .broker-source-row strong {font-size:1.05rem;line-height:1.2;font-variant-numeric:tabular-nums;}
+.broker-source-grid .broker-source-row strong {font-size:1rem;line-height:1.35;font-variant-numeric:tabular-nums;}
 .broker-source-grid .broker-source-row strong[data-healthy="true"] {color:var(--success-color);}
 .broker-infrastructure-layout {
     display: grid;
@@ -533,8 +532,9 @@
     filter: drop-shadow(0 0 3px #58b6ff);
 }
 .topology-details-tooltip dl { display: grid; gap: 3px; margin: 0; }
-.topology-details-tooltip dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
-.topology-details-tooltip dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.topology-details-tooltip dl > div { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:14px; align-items:baseline; }
+.topology-details-tooltip dt { overflow-wrap:normal; word-break:normal; hyphens:none; color:inherit; }
+.topology-details-tooltip dd { margin:0; text-align:end; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; color:inherit; }
 .topology-isometric .topology-lines path[data-offline="true"] {
     stroke: var(--danger-color);
     filter: drop-shadow(0 0 2px var(--danger-color));
@@ -681,11 +681,14 @@
 .broker-source-coverage[data-state="full"]::before { background: var(--success-color); }
 .broker-source-coverage[data-state="partial"]::before { background: var(--warning-color, #d38b27); }
 .broker-source-coverage[data-state="down"]::before { background: var(--danger-color); }
-.broker-source-grid h3 .panel-info-trigger { margin-inline-start: auto; }
+.broker-source-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 12px; min-height:28px; margin-bottom:10px; }
+.broker-source-heading .broker-source-coverage { margin:0; flex:0 0 auto; font-size:.7rem; line-height:1.3; }
+.broker-source-grid h3 .panel-info-trigger { margin-inline-start:0; flex:0 0 auto; }
+.broker-source-coverage[data-state="configured"]::before { background:var(--accent-color); }
 .broker-java-versions { padding-block: 6px; border-top: 1px solid var(--border-color); font-size: .8rem; }
 .broker-java-versions > div { display: flex; align-items: start; justify-content: space-between; gap: 6px; padding-block: 3px; }
-.broker-java-versions strong { overflow-wrap: anywhere; min-width: 0; }
-.broker-java-versions small { flex: 0 0 auto; max-width: 45%; text-align: end; }
+.broker-java-versions strong { overflow-wrap:anywhere; min-width:0; font-size:.875rem; line-height:1.35; }
+.broker-java-versions small { flex:0 0 auto; max-width:40%; text-align:end; font-size:.7rem; line-height:1.35; }
 .broker-latency-label { display: flex; align-items: center; gap: 5px; font-size: .8rem; margin-block: 6px 2px; }
 .broker-metric-summary .broker-source-coverage { display: inline-flex; margin: 0 0 0 auto; }
 .broker-metric-summary { display: flex; align-items: center; gap: 8px; }
@@ -715,3 +718,103 @@ details[open] > .broker-metric-summary::before { transform: rotate(90deg); }
 .broker-jmx-fields dt { overflow-wrap: anywhere; }
 .broker-jmx-fields dt small { margin-top: 4px; }
 .broker-jmx-fields dd { min-width: 30%; }
+
+/* Единая компоновка карточек метрик и мини-графиков трафика. */
+.broker-source-grid > section { border-color:color-mix(in srgb,var(--source) 15%,var(--border-color)); background:linear-gradient(135deg,color-mix(in srgb,var(--source) 7%,var(--panel-bg)),var(--panel-bg)); padding:12px; }
+.broker-source-heading { border-bottom:1px solid var(--border-color); padding-bottom:9px; margin-bottom:8px; }
+.broker-source-grid .broker-java-versions { border-top:0; padding-block:5px 8px; }
+.broker-java-versions > div { align-items:baseline; gap:8px; border-bottom:1px solid var(--border-color); padding-block:6px; }
+.broker-java-versions > div > strong { flex:1; text-align:end; font-size:.8rem; }
+.broker-java-versions > div > small { text-align:start; font-size:.75rem; max-width:32%; }
+.broker-memory { --memory-color:var(--brokers-replica-color); padding-block:3px 6px; }
+.broker-memory[data-area="nonHeap"] { --memory-color:var(--accent-color); }
+.broker-memory .broker-source-row { gap:6px; padding-block:8px; }
+.broker-memory .broker-source-row strong { font-size:.9rem; text-align:end; }
+.broker-source-grid .broker-memory progress { display:block; margin:0; height:7px; accent-color:var(--memory-color); }
+.broker-source-grid .broker-memory progress::-webkit-progress-value { background:linear-gradient(90deg,var(--memory-color),color-mix(in srgb,var(--memory-color) 75%,var(--text-primary))); }
+.broker-source-grid .broker-memory progress::-moz-progress-bar { background:var(--memory-color); }
+.broker-memory-unknown { height:7px; border-radius:var(--panel-radius); background:var(--border-color); }
+.broker-traffic-heading { display:flex; align-items:center; gap:5px; border-top:1px solid var(--border-color); padding-block:8px; font-size:.8rem; }
+.broker-traffic-heading .broker-source-row { flex:1; border:0; padding:0; }
+.broker-traffic-heading .panel-info-trigger { width:20px; height:20px; }
+.broker-traffic-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-bottom:8px; }
+.broker-traffic-cards > div { --metric-color:var(--accent-color); display:grid; grid-template-columns:minmax(0,1fr) 44px; align-items:end; gap:6px 4px; padding:8px; border:1px solid color-mix(in srgb,var(--metric-color) 20%,var(--border-color)); border-radius:var(--panel-radius); background:color-mix(in srgb,var(--metric-color) 7%,var(--panel-bg)); min-width:0; }
+.broker-traffic-cards > div[data-direction="out"] { --metric-color:var(--brokers-replica-color); }
+.broker-traffic-cards > div > span { grid-column:1 / -1; display:flex; gap:5px; align-items:center; font-size:.75rem; }
+.broker-traffic-cards > div > span svg { color:var(--metric-color); }
+.broker-traffic-cards strong { font-size:.9rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.broker-source-grid .broker-traffic-cards .brokers-metric-sparkline { width:44px; height:24px; color:var(--metric-color); }
+.broker-source-grid .broker-source-trend .brokers-metric-sparkline { color:var(--metric-color,var(--source)); }
+.broker-source-trend[data-series="produce"] { --metric-color:var(--accent-color); }
+.broker-source-trend[data-series="fetch"] { --metric-color:var(--brokers-replica-color); }
+.broker-threads { --metric-color:var(--success-color); }
+.broker-source-grid .broker-threads .broker-source-row { display:flex; }
+.broker-source-grid .broker-source-trend .broker-source-row strong { font-size:1rem; }
+.broker-latency-label { display:flex; align-items:center; gap:5px; font-size:.8rem; }
+
+.broker-source-grid > section { display:flex; flex-direction:column; }
+.broker-source-grid .broker-infrastructure-layout { flex:1; min-height:180px; }
+.broker-source-grid .broker-threads { margin-top:auto; }
+.broker-source-grid .broker-java-versions[data-java="false"] { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:center; gap:0 10px; }
+.broker-java-versions[data-java="false"] > div { grid-column:2; border:0; }
+.broker-source-grid > section:nth-child(3) > .broker-source-trend:first-of-type .broker-source-row strong { font-size:1.2rem; }
+
+.broker-jvm-content { flex:1; display:flex; flex-direction:column; justify-content:space-between; }
+.broker-source-grid > section:nth-child(2) .broker-threads { margin-top:0; }
+
+.broker-source-grid .broker-request-rate .broker-source-row strong { font-size:1.2rem; }
+
+/* На просторном рабочем столе колонки занимают доступную высоту страницы. */
+@media (min-width:1900px) and (min-height:1080px) {
+  .brokers-page-grid { flex:1 1 0; min-height:0; }
+  .brokers-page-column { min-height:0; align-content:stretch; }
+  .brokers-page-column--inventory { grid-template-rows:minmax(260px,1fr) minmax(330px,.9fr); }
+  .brokers-page-column--metrics { grid-template-rows:minmax(450px,1.65fr) minmax(155px,1fr) minmax(165px,1fr); }
+  .brokers-page-column > .brokers-page-panel:not(.is-panel-fullscreen) { min-height:0; overflow:hidden; display:flex; flex-direction:column; }
+  .brokers-page-column .brokers-page-panel:not(.is-panel-fullscreen) > .panel-header { flex-shrink:0; min-height:42px; padding-block:7px; }
+  .brokers-page-column--inventory .brokers-page-panel:not(.is-panel-fullscreen) .topology-stage { flex:1 1 0; min-height:0; align-items:stretch; }
+  .brokers-page-panel:not(.is-panel-fullscreen) .topology-isometric .brokers-topology-scroll { block-size:auto; min-block-size:0; }
+  .brokers-page-panel:not(.is-panel-fullscreen) > .topology-legend { flex-shrink:0; }
+  .brokers-page-column .brokers-page-panel:not(.is-panel-fullscreen) > .brokers-inventory-body { block-size:auto; flex:1 1 0; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+  .brokers-page-panel:not(.is-panel-fullscreen) .brokers-inventory-body > .brokers-table-scroll { flex:1 1 0; min-height:0; }
+  .brokers-page-column--metrics .brokers-page-panel:not(.is-panel-fullscreen) .brokers-chart-scroll:has(.brokers-distribution-list) { min-block-size:0; }
+  .brokers-page-panel:not(.is-panel-fullscreen) .brokers-latency-chart { flex:1 1 0; min-height:0; }
+  .brokers-page-column--metrics .brokers-page-panel:not(.is-panel-fullscreen) .brokers-latency-empty { min-height:0; min-block-size:0; }
+  .brokers-page-panel:not(.is-panel-fullscreen) > .broker-source-grid { flex:1 1 0; min-height:0; }
+  .brokers-page-panel:not(.is-panel-fullscreen) .broker-source-grid > section { padding:9px 10px; }
+  .brokers-page-panel:not(.is-panel-fullscreen) .broker-source-heading { padding-bottom:6px; margin-bottom:5px; }
+  .brokers-page-panel:not(.is-panel-fullscreen) .broker-source-grid .broker-java-versions { padding-block:2px 4px; }
+  .brokers-page-panel:not(.is-panel-fullscreen) .broker-java-versions > div { padding-block:4px; }
+  .brokers-page-panel:not(.is-panel-fullscreen) .broker-source-grid .broker-source-trend .broker-source-row { display:flex; align-items:center; padding-block:6px; gap:4px; }
+  .brokers-page-panel:not(.is-panel-fullscreen) .broker-source-grid .broker-request-rate .broker-source-row strong { font-size:1rem; }
+  .brokers-page-panel:not(.is-panel-fullscreen) .broker-source-trend .brokers-metric-sparkline { inset-block-end:9px; }
+  .brokers-page-panel:not(.is-panel-fullscreen) .broker-traffic-heading { padding-block:5px; }
+  .brokers-page-panel:not(.is-panel-fullscreen) .broker-traffic-cards { margin-bottom:5px; gap:6px; }
+  .brokers-page-panel:not(.is-panel-fullscreen) .broker-traffic-cards > div { padding:6px; gap:3px 4px; }
+  .brokers-page-panel:not(.is-panel-fullscreen) .broker-latency-label { padding-block:3px; }
+  .brokers-page-panel:not(.is-panel-fullscreen) .broker-memory { padding-block:2px 4px; }
+  .brokers-page-panel:not(.is-panel-fullscreen) .broker-memory .broker-source-row { padding-block:5px; }
+}
+
+@media (min-width:1900px) and (max-width:2199px) and (min-height:1080px) {
+  .brokers-page-column--metrics { grid-template-rows:minmax(470px,1.65fr) minmax(155px,1fr) minmax(165px,1fr); }
+}
+
+/* Длинные названия показателей не делятся внутри слов. */
+.odyssey-tooltip.topology-details-tooltip { width:min(560px,calc(100vw - 24px)) !important; max-width:560px !important; background:color-mix(in srgb,var(--tooltip-bg) 78%,transparent) !important; color:var(--tooltip-text) !important; opacity:1 !important; backdrop-filter:blur(2px); border:1px solid var(--border-color); line-height:1.4; }
+.topology-details-tooltip .odyssey-tooltip-title { color:var(--tooltip-text); }
+@media (max-width:480px) {
+  .topology-details-tooltip dl > div { grid-template-columns:minmax(0,1fr); gap:2px; }
+  .topology-details-tooltip dd { text-align:start; }
+}
+
+/* Пять смысловых блоков Kafka распределены так же, как содержимое JVM. */
+.broker-kafka-content { flex:1; min-height:0; display:flex; flex-direction:column; justify-content:space-between; }
+.broker-kafka-content > * { flex-shrink:0; }
+.broker-kafka-content > * + * { border-top:1px solid var(--border-color); }
+.broker-kafka-content > .broker-source-trend .broker-source-row,
+.broker-kafka-traffic > .broker-traffic-heading { border-top:0; }
+.broker-kafka-latency .broker-latency-label { margin:0; }
+.broker-kafka-traffic .broker-traffic-cards { margin-bottom:0; }
+
+.topology-details-tooltip > .react-tooltip-content-wrapper { background:transparent !important; }

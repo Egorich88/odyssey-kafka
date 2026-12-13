@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from 'react';
 
 // Плавающее меню сохраняет отступ и помещается в доступную область окна.
-export default function useDropdownPosition(open, rootRef, menuRef, enabled = true, limit = 560) {
+export default function useDropdownPosition(open, rootRef, menuRef, enabled = true, limit = 560, preferredWidth) {
   const [style, setStyle] = useState({});
   useLayoutEffect(() => {
     if (!open || !enabled) return;
@@ -19,7 +19,7 @@ export default function useDropdownPosition(open, rootRef, menuRef, enabled = tr
       const above = Math.max(0, rect.top - topEdge - 16);
       const naturalHeight = Math.min(menu.scrollHeight, limit);
       const upwards = below < naturalHeight && above > below;
-      const menuWidth = Math.min(rect.width, Math.max(0, width - 16));
+      const menuWidth = Math.min(preferredWidth ?? rect.width, Math.max(0, width - 16));
       setStyle({
         position: 'fixed',
         top: upwards ? 'auto' : rect.bottom + 8,
@@ -46,6 +46,6 @@ export default function useDropdownPosition(open, rootRef, menuRef, enabled = tr
       window.visualViewport?.removeEventListener('resize', update);
       window.visualViewport?.removeEventListener('scroll', update);
     };
-  }, [open, enabled, rootRef, menuRef, limit]);
+  }, [open, enabled, rootRef, menuRef, limit, preferredWidth]);
   return enabled ? style : undefined;
 }

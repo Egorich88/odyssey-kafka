@@ -59,7 +59,8 @@ export function BrokerPlatform({ scale }: { scale: number }) {
     <path d="M16 48 Q16 50 20 51.5 L53 66 Q58 68 63 66 L97 51.5 Q100 50 100 48"
       fill="none" stroke="#0c1729" strokeWidth="1.2" />
     <path d={lid} fill={paint('lid')} stroke="var(--platform-edge)" strokeWidth=".85" />
-    <g transform="translate(58 23) scale(1 .59) rotate(-18) translate(-16 -16)">
+    {/* Оси логотипа параллельны рёбрам крышки; центр и ширина проекции сохранены. */}
+    <g transform="translate(58 23) matrix(.63 -.27 .63 .27 0 0) translate(-16 -16)">
       <SiApachekafka size={32} className="topology-kafka-mark" />
     </g>
     <path className="topology-vents" d="m21 37 19 8.2 m-19-4.5 19 8.2 m-19-4.5 19 8.2" />

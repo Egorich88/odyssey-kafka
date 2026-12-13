@@ -24,6 +24,7 @@ vi.mock('react-i18next', async (original) => ({ ...await original<typeof import(
 vi.mock('../../../contexts/ClusterContext', () => ({
   useCluster: () => ({ currentCluster: profile.current }),
 }));
+vi.mock('../../../security/ownerSession', () => ({ ownerFetch: async () => { throw new Error('Нет дополнительных данных'); } }));
 vi.mock('axios', () => ({ default: { get: vi.fn() } }));
 vi.mock('../../../contexts/DashboardControlsContext', () => ({
   useDashboardControls: () => ({ refreshPulse: 0 }),

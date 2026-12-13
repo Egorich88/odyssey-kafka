@@ -148,7 +148,7 @@
     color: var(--text-primary);
     font-family: "OdysseyDisplay", "Century Gothic", "Arial Narrow", "Segoe UI", sans-serif;
     font-size: clamp(58px, 4vw, 54px);
-    font-weight: 300;
+    font-weight: 400;
     letter-spacing: clamp(9px, 1.05vw, 15px);
     line-height: 1;
     padding-left: clamp(9px, 1.05vw, 15px);

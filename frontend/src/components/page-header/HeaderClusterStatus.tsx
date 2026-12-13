@@ -1,7 +1,10 @@
-import { useId } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import useDropdownPosition from '../../hooks/useDropdownPosition';
+import { summarizeCertificates } from '../../pages/overview/certificateSpectrum';
 import { useTranslation } from 'react-i18next';
 import OdysseyTooltip from '../common/OdysseyTooltip';
-import { FiCheckCircle, FiAlertCircle, FiXCircle, FiAlertTriangle } from 'react-icons/fi';
+import { FiCheckCircle, FiAlertCircle, FiXCircle, FiAlertTriangle, FiHelpCircle, FiChevronDown } from 'react-icons/fi';
 import { SiApachekafka } from 'react-icons/si';
 import { useCluster } from '../../contexts/ClusterContext';
 import { useClusterHealth } from '../../contexts/ClusterHealthContext';
@@ -21,16 +24,36 @@ interface BrokerVersionEntry {
 
 interface HealthBroker extends Partial<BrokerVersionEntry> {
   online?: boolean;
-  hostMetrics?: BrokerHostMetrics;
+  hostMetrics?: BrokerHostMetrics & { status?: string };
 }
 
 export default function HeaderClusterStatus() {
   const { t, i18n } = useTranslation();
   const { currentCluster } = useCluster();
-  const { data, loading } = useClusterHealth();
+  const { data, loading, certificates, certificatesStale, jmxAvailability } = useClusterHealth();
   const versionTooltipId = useId();
   const statusTooltipId = useId();
   const uptimeTooltipId = useId();
+  const [expandedProfile, setExpandedProfile] = useState<string | null>(null);
+  const profileIdentity = JSON.stringify([currentCluster?.id, currentCluster?.revision]);
+  const expanded = Boolean(currentCluster && expandedProfile === profileIdentity);
+  const setExpanded = (value: boolean) => setExpandedProfile(value ? profileIdentity : null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+  const position = useDropdownPosition(expanded, triggerRef, popupRef, true, 560, 360);
+  useEffect(() => { setExpanded(false); }, [currentCluster?.id, currentCluster?.revision]);
+  useEffect(() => {
+    if (!expanded) return;
+    const outside = (event: MouseEvent) => {
+      if (!triggerRef.current?.contains(event.target as Node) && !popupRef.current?.contains(event.target as Node)) setExpanded(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setExpanded(false); triggerRef.current?.focus(); }
+    };
+    document.addEventListener('mousedown', outside);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('mousedown', outside); document.removeEventListener('keydown', escape); };
+  }, [expanded]);
   if (!currentCluster) return null;
   const label = (key: string) => t('headerCluster.' + key);
   let state: keyof typeof STATUS_ICONS = 'unknown';
@@ -69,30 +92,77 @@ export default function HeaderClusterStatus() {
   const shortestUptime = uptimes.length > 0 && uptimes.length === data?.brokerCount && uptimes.length === brokers.length
     ? Math.min(...uptimes) : undefined;
 
+  const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+  const total = data?.brokerCount;
+  const hasBrokers = count(total) && total > 0 && brokers.length === total;
+  const ratio = (value: unknown, maximum: unknown) => count(value) && count(maximum) && value <= maximum
+    ? value + '/' + maximum : label('notAvailable');
+  type DetailState = 'healthy' | 'warning' | 'critical' | 'unknown';
+  const certificateCounts = summarizeCertificates(certificates?.certificates ?? []);
+  const certificateTotal = certificates?.certificates.length ?? 0;
+  const certificateKnown = Boolean(certificates?.available && certificateTotal > 0 && !certificatesStale);
+  const sshCount = brokers.filter(b => b.hostMetrics?.status === 'connected').length;
+  const jmxCount = brokers.filter(b => jmxAvailability?.statuses[String(b.id)] === 'connected').length;
+  const rows: { key: string; value: string; state: DetailState; note?: string }[] = [
+    { key: 'brokerAvailability', value: hasBrokers ? ratio(data?.onlineBrokers, total) : label('notAvailable'), state: !hasBrokers || !count(data?.onlineBrokers) ? 'unknown'
+      : data.onlineBrokers === total ? 'healthy' : data?.networkProblems > 0 ? 'critical' : 'unknown' },
+    { key: 'replication', value: ratio(data?.isr?.inSync, data?.isr?.total), state: !count(data?.isr?.total) || !count(data?.isr?.inSync) || data.isr.inSync > data.isr.total || (data.isr.total === 0 && data.status !== 'healthy') ? 'unknown'
+      : data.offlinePartitions > 0 ? 'critical' : data.isr.inSync < data.isr.total ? 'warning' : 'healthy' },
+    { key: 'certificates', value: certificateKnown ? ratio(certificateCounts.valid, certificateTotal) : label('notAvailable'),
+      state: !certificateKnown ? 'unknown' : certificateCounts.expired > 0 ? 'critical' : certificateCounts.expiring > 0 ? 'warning'
+        : certificateCounts.unknown > 0 ? 'unknown' : 'healthy', note: certificatesStale ? 'staleDetails' : undefined },
+    { key: 'sshCoverage', value: hasBrokers ? ratio(sshCount, total) : label('notAvailable'),
+      state: !hasBrokers || sshCount === 0 ? 'unknown' : sshCount === total ? 'healthy' : 'warning' },
+    { key: 'jmxCoverage', value: hasBrokers && jmxAvailability && !jmxAvailability.stale ? ratio(jmxCount, total) : label('notAvailable'),
+      state: !hasBrokers || !jmxAvailability || jmxAvailability.stale || jmxCount === 0 ? 'unknown' : jmxCount === total ? 'healthy' : 'warning',
+      note: jmxAvailability?.stale ? 'staleDetails' : undefined },
+    { key: 'coordinators', value: label('notAvailable'), state: 'unknown', note: 'coordinatorsUnknown' },
+  ];
+  const reasons = [
+    ['networkProblems', 'critical'], ['offlinePartitions', 'critical'], ['underReplicated', 'warning'],
+    ['deadGroups', 'critical'], ['rebalancingGroups', 'warning'], ['emptyGroups', 'warning'],
+  ].flatMap(([key, severity]) => count(data?.[key]) && data[key] > 0
+    ? [{ key, value: new Intl.NumberFormat(i18n.language).format(data[key]), state: severity as DetailState }] : []);
+  // Общие пояснения дополняются по состоянию, без дублирования строк показателей.
+  const contextualHints = ['monitoringOnly', ...(state === 'unknown' ? ['incompleteKafkaData'] : [])];
+  const detailIcons = { healthy: FiCheckCircle, warning: FiAlertCircle, critical: FiXCircle, unknown: FiHelpCircle };
+
   return <div className="header-cluster-status" aria-live="polite">
-    <span className={'header-cluster-state is-' + state}>
-      <span className="header-cluster-state-icon" tabIndex={0}
-        data-tooltip-id={statusTooltipId} aria-label={statusTooltip}>
+    <button type="button" className={'header-cluster-state is-' + state} ref={triggerRef}
+      aria-expanded={expanded} aria-controls={statusTooltipId} aria-haspopup="dialog"
+      onClick={() => setExpanded(!expanded)}>
+      <span className="header-cluster-state-icon" aria-label={statusTooltip}>
         <StatusIcon aria-hidden="true" />
       </span>
       <span className="header-cluster-state-copy">
         <strong>{label(state)}</strong>
-        <small className="header-cluster-uptime" tabIndex={0} data-tooltip-id={uptimeTooltipId}>
+        <small className="header-cluster-uptime" data-tooltip-id={uptimeTooltipId}>
           {shortestUptime === undefined
             ? `${label('uptimeLabel')}: ${label('notAvailable')}`
             : `${label('shortestBrokerUptime')}: ${formatKafkaUptime(shortestUptime, i18n.language)}`}
         </small>
       </span>
-    </span>
+      <FiChevronDown className="header-cluster-chevron" aria-hidden="true" />
+    </button>
     <OdysseyTooltip id={uptimeTooltipId} place="bottom" content={label(shortestUptime === undefined
       ? 'uptimeUnavailableDescription' : 'shortestBrokerUptimeDescription')} />
-    <OdysseyTooltip id={statusTooltipId} place="bottom" clickable>
-      <strong className="odyssey-tooltip-title">{label('statusTitle')}</strong>
-      <div className="odyssey-tooltip-lines">
-        <dl className="odyssey-tooltip-fields"><div><dt>{label('statusLabel')}</dt><dd>{label(state)}</dd></div></dl>
-        <p>{statusTooltip}</p>
+    {expanded && createPortal(<div id={statusTooltipId} ref={popupRef} role="dialog" aria-label={label('statusTitle')}
+      className="header-health-popup" style={position}>
+      {reasons.length > 0 && <><strong className="header-health-reasons-title">{label('reasons')}</strong><dl className="header-health-details header-health-reasons">
+        {reasons.map(row => { const Icon = detailIcons[row.state]; return <div key={row.key} className={'is-' + row.state}>
+          <dt><Icon aria-hidden="true" /><span>{label(row.key)}</span></dt><dd>{row.value}</dd>
+        </div>; })}
+      </dl></>}
+      <div className="header-health-hints">{contextualHints.map(key =>
+        <p key={key} className="header-health-monitoring-note">{label(key)}</p>)}
       </div>
-    </OdysseyTooltip>
+      <dl className="header-health-details">
+        {rows.map(row => { const Icon = detailIcons[row.state]; return <div key={row.key} className={'is-' + row.state}>
+          <dt><Icon aria-hidden="true" /><span>{label(row.key)}</span></dt><dd>{row.value}</dd>
+          {row.note && <small>{label(row.note)}</small>}
+        </div>; })}
+      </dl>
+    </div>, document.body)}
     {currentCluster && <><span className={'header-cluster-version is-' + versionState} tabIndex={0}
       data-tooltip-id={versionTooltipId}
       aria-label={`${label('versionTitle')}: ${version}. ${details}`}>
