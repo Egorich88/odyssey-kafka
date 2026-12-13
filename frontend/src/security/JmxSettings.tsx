@@ -131,5 +131,5 @@ function ProfileJmxSettings({ profile }: { profile: KafkaCluster }) {
 }
 export default function JmxSettings() {
   const { currentCluster } = useCluster();
-  return !currentCluster ? <MonitoringHeading source="jmx" /> : <ProfileJmxSettings key={currentCluster.id} profile={currentCluster} />;
+  return !currentCluster ? null : <ProfileJmxSettings key={currentCluster.id} profile={currentCluster} />;
 }

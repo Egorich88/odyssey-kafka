@@ -4,6 +4,12 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { migrateLegacyProfiles, ProfileMigrationIncomplete, profileConfig } from './profileMigration';
 vi.mock('axios', () => ({ default: { post: vi.fn() } }));
 afterEach(() => { localStorage.clear(); vi.resetAllMocks(); });
+it.each(['{', '{}'])('диагностирует повреждённый список без раскрытия содержимого', async raw => {
+  localStorage.setItem('kafka_clusters', raw);
+  await expect(migrateLegacyProfiles(localStorage)).rejects.toMatchObject({ reason: 'invalid' });
+  expect(localStorage.getItem('kafka_clusters')).toBe(raw);
+  expect(axios.post).not.toHaveBeenCalled();
+});
 const profiles = [{ id: 'legacy-a', brokers: 'a.test:9092', password: 'synthetic-password' }, { id: 'legacy-b', brokers: 'a.test:9092', authType: 'MTLS', key: 'synthetic-key' }];
 it('удаляет старые секреты только после переноса всех профилей и сохраняет выбранное подключение', async () => {
   localStorage.setItem('kafka_clusters', JSON.stringify(profiles)); localStorage.setItem('ksc_current_cluster_id','legacy-b');

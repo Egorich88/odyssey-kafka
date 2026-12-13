@@ -173,5 +173,5 @@ function ProfileMonitoring({ profile }: { profile: KafkaCluster }) {
 
 export default function MonitoringSettings() {
   const { currentCluster } = useCluster();
-  return !currentCluster ? <MonitoringHeading source="ssh" /> : <ProfileMonitoring key={currentCluster.id + ':' + currentCluster.revision} profile={currentCluster} />;
+  return !currentCluster ? null : <ProfileMonitoring key={currentCluster.id + ':' + currentCluster.revision} profile={currentCluster} />;
 }

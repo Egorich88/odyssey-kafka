@@ -168,6 +168,10 @@
 
 /* Развёрнутый Sidebar */
 .cluster-add-link {
+    border: 0;
+    background: transparent;
+    font-family: inherit;
+    text-shadow: 0 0 12px color-mix(in srgb, var(--accent-color) 30%, transparent);
     display: flex;
     align-items: center;
 
@@ -176,7 +180,7 @@
     padding: 0;
     margin: 0;
 
-    color: var(--text-secondary);
+    color: var(--accent-color);
     font-size: 13px;
     font-weight: 500;
 
@@ -189,7 +193,13 @@
         opacity .18s ease;
 }
 
+.cluster-add-link:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 4px;
+}
+
 .cluster-add-link:hover {
+    text-shadow: 0 0 16px color-mix(in srgb, var(--accent-color) 50%, transparent);
     color: var(--accent-hover);
 }
 
