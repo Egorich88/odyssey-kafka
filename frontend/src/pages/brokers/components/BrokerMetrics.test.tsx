@@ -86,3 +86,71 @@ it('для исторического диска использует объём
     range={{ type: 'absolute', from: '2026-12-07T00:00:00Z', to: '2026-12-07T01:00:00Z' }} />);
   expect(screen.getByText('2 / 8 GB · 25%')).toBeTruthy();
 });
+
+it('отличает ожидание первого измерения от сбоя и полного подключения', async () => {
+  await i18n.changeLanguage('en');
+  const { rerender } = render(<SourceCoverage name="JMX" count={0} total={7} configured pending />);
+  expect(screen.getByText('JMX · Configured, awaiting data').dataset.state).toBe('configured');
+  rerender(<SourceCoverage name="JMX" count={7} total={7} configured />);
+  expect(screen.getByText('JMX · 7/7').dataset.state).toBe('full');
+  rerender(<SourceCoverage name="JMX" count={0} total={7} />);
+  expect(screen.getByText('JMX · Status unknown').dataset.state).toBe('unknown');
+});
+
+it('размещает статусы в заголовках и показывает версии Kafka без SSH/JMX', async () => {
+  await i18n.changeLanguage('en');
+  const base = { brokerStatus: 'online', leaderCount: 0, replicaCount: 0, isrCount: 0, diskUsage: 0, diskTotal: 0 } as const;
+  const { container } = render(<BrokerMetrics brokers={[
+    { ...base, id: 1, address: 'one:9092', version: '4.3.2' },
+    { ...base, id: 2, address: 'two:9092', version: '4.2.0' },
+  ]} stale={false} sshConfigured={false} jmxAvailability={{ id: 'one', revision: 1, configured: false, statuses: {} }} />);
+  expect(container.querySelectorAll('.broker-source-heading > .broker-source-coverage')).toHaveLength(3);
+  expect(container.querySelectorAll('.broker-source-heading h3 .panel-info-trigger')).toHaveLength(3);
+  expect(screen.getByText('4.3.2').previousElementSibling?.textContent).toBe('№1');
+  expect(screen.getByText('4.2.0').previousElementSibling?.textContent).toBe('№2');
+  expect(screen.getAllByText('JMX · Not configured')).toHaveLength(2);
+});
+
+it('суммирует свежие JVM разных брокеров по обе стороны границы окна графика', async () => {
+  await i18n.changeLanguage('en');
+  const base = { brokerStatus: 'online', leaderCount: 0, replicaCount: 0, isrCount: 0, diskUsage: 0, diskTotal: 0 } as const;
+  render(<BrokerMetrics brokers={[1, 2, 3].map(id => ({ ...base, id, address: 'broker-' + id }))} stale={false}
+    samples={[
+      { brokerId: 1, at: '2026-12-13T00:00:29Z', status: 'connected', vmVersion: '17', values: { 'jvm.ThreadCount': 100, 'kafka.Produce.RequestsPerSec': 10 } },
+      { brokerId: 2, at: '2026-12-13T00:00:31Z', status: 'connected', vmVersion: '17', values: { 'jvm.ThreadCount': 200, 'kafka.Produce.RequestsPerSec': 20 } },
+      { brokerId: 3, at: '2026-12-12T23:58:00Z', status: 'connected', values: { 'jvm.ThreadCount': 999 } },
+    ]} />);
+  expect(screen.getByText('300')).toBeTruthy();
+  expect(screen.getByText('30 requests/s')).toBeTruthy();
+  expect(screen.queryByText('999')).toBeNull();
+});
+
+it('не выдумывает максимум Non-Heap и нормализует GC только в пределах одной JVM', async () => {
+  await i18n.changeLanguage('en');
+  const broker={id:1,address:'one:9092',brokerStatus:'online',leaderCount:0,replicaCount:0,isrCount:0,diskUsage:0,diskTotal:0} as Broker;
+  const prior={brokerId:1,at:'2026-12-13T00:00:00Z',status:'connected',values:{'jvm.StartTime':1000,'jvm.gc.test.CollectionTime':100}};
+  const sample={brokerId:1,at:'2026-12-13T00:00:10Z',status:'connected',values:{'jvm.StartTime':1000,'jvm.gc.test.CollectionTime':120,'jvm.heap.used':5e8,'jvm.heap.max':1e9,'jvm.nonHeap.used':420e6,'jvm.nonHeap.max':-1}};
+  const {container,rerender}=render(<BrokerMetrics brokers={[broker]} stale={false} samples={[prior,sample]}/>);
+  expect(screen.getByText('420 MB / N/A')).toBeTruthy();
+  expect(screen.queryByRole('progressbar',{name:'Non-Heap memory'})).toBeNull();
+  expect(screen.getByText('2 ms/s')).toBeTruthy();
+  rerender(<BrokerMetrics brokers={[broker]} stale={false} samples={[prior,{...sample,values:{...sample.values,'jvm.StartTime':2000,'jvm.nonHeap.max':840e6}}]}/>);
+  expect(screen.getByText('420 / 840 MB (50%)')).toBeTruthy();
+  expect(screen.getByRole('progressbar',{name:'Non-Heap memory'}).getAttribute('max')).toBe('840000000');
+  expect(screen.getByText('Garbage collection time (GC)').closest('.broker-source-row')?.textContent).toContain('N/A');
+  expect(container.querySelector('.broker-threads .brokers-metric-sparkline')).toBeTruthy();
+});
+
+it('группирует версии Java диапазоном и показывает реальную историю обоих видов трафика', async () => {
+  await i18n.changeLanguage('en');
+  const base={brokerStatus:'online',leaderCount:0,replicaCount:0,isrCount:0,diskUsage:0,diskTotal:0} as const;
+  const brokers=[2,3,4,5,6,7].map(id=>({...base,id,address:'broker-'+id,hostMetrics:{hostId:'host-'+id,rxBytesPerSecond:2**20,txBytesPerSecond:2**21}}));
+  const samples=[0,10].flatMap(second=>brokers.map(broker=>({brokerId:broker.id,at:new Date(Date.UTC(2026,11,13,0,0,second)).toISOString(),status:'connected',vmVersion:'17.0.21',values:{'jvm.ThreadCount':100,'kafka.BytesInPerSec':2**20,'kafka.BytesOutPerSec':2**21}})));
+  const history=Object.fromEntries(brokers.map(broker=>[broker.id,[0,10].map(second=>({batch:new Date(Date.UTC(2026,11,13,0,0,second)).toISOString(),...broker.hostMetrics}))]));
+  const {container}=render(<BrokerMetrics brokers={brokers} stale={false} samples={samples} history={history} range={{type:'absolute',from:'2026-12-13T00:00:00Z',to:'2026-12-13T00:01:00Z'}}/>);
+  expect(screen.getByText('№2–7')).toBeTruthy();
+  expect(screen.getAllByText('6 MiB/s')).toHaveLength(2);
+  expect(screen.getAllByText('12 MiB/s')).toHaveLength(2);
+  expect(container.querySelectorAll('.broker-traffic-cards')).toHaveLength(2);
+  expect(container.querySelectorAll('.broker-traffic-cards polyline').length).toBeGreaterThan(0);
+});

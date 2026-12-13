@@ -23,11 +23,13 @@ import OdysseyTooltip from './OdysseyTooltip';
 interface PanelInfoProps {
   title: string;
   description: string;
+  tooltipClassName?: string;
 }
 
 export default function PanelInfo({
   title,
-  description
+  description,
+  tooltipClassName
 }: PanelInfoProps) {
   useInterfaceLanguage();
   const tooltipId = useId();
@@ -42,7 +44,7 @@ export default function PanelInfo({
         <FiInfo />
       </button>
 
-      <OdysseyTooltip id={tooltipId} place="bottom" clickable>
+      <OdysseyTooltip id={tooltipId} place="bottom" clickable className={tooltipClassName}>
         <strong className="odyssey-tooltip-title">
           {title}
         </strong>

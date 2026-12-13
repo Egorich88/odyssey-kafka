@@ -4,8 +4,12 @@
 .owner-gate__form h1 { font-size: clamp(1.35rem, 3vw, 1.65rem); line-height: 1.2; }
 .owner-gate__brand { display: flex; align-items: center; gap: .65rem; margin-block-end: 4px; }
 .owner-gate__brand img { flex: none; }
-.owner-gate__brand span { font: 600 clamp(1.05rem, 4vw, 1.4rem)/1 OdysseyDisplay, "Century Gothic", "Segoe UI", sans-serif; letter-spacing: 1.6px; white-space: nowrap; }
+.owner-gate__brand span { font: 400 clamp(1.05rem, 4vw, 1.4rem)/1 OdysseyDisplay, "Century Gothic", "Segoe UI", sans-serif; letter-spacing: 1.6px; white-space: nowrap; }
 .owner-gate__hint, .owner-gate__form [role="status"] { color: var(--text-secondary); font-size: .9rem; }
+.owner-gate__form .owner-gate__hint { font-size: .75rem; }
+.owner-gate__docs { align-self: center; margin-block-start: 4px; color: var(--text-secondary); font-size: .75rem; text-decoration: underline dotted; text-underline-offset: 3px; }
+.owner-gate__docs:hover { color: var(--accent-color); }
+.owner-gate__docs:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 3px; }
 .owner-gate__form label { margin-block-start: 4px; font-size: .9rem; font-weight: 600; }
 .owner-gate__error { color: var(--danger-color); padding: 10px 12px; border: 1px solid var(--border-color); border-radius: var(--panel-radius); background: var(--input-bg); }
 .owner-gate__form input { font: inherit; min-width: 0; padding: 10px; color: var(--text-primary); background: var(--input-bg); border: 1px solid var(--border-color); border-radius: var(--panel-radius); }

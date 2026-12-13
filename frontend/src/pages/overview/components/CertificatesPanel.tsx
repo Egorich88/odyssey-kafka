@@ -35,34 +35,14 @@ import { useTranslation as useInterfaceLanguage } from 'react-i18next';
  * - статус срока действия визуально соответствует 30/7 дням.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import axios from 'axios';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FiChevronDown, FiChevronUp, FiCheck } from 'react-icons/fi';
 import { LuShieldCheck } from 'react-icons/lu';
 import PanelInfo from '../../../components/common/PanelInfo';
 import PanelFullscreenButton from './PanelFullscreenButton';
-import { useCluster } from '../../../contexts/ClusterContext';
-
-interface Certificate {
-  name: string;
-  path: string;
-  type: string;
-  expiresAt: string;
-  daysLeft: number;
-  subject?: string;
-  issuer?: string;
-  commonName?: string;
-  san?: string;
-  error?: string;
-}
-
-interface ResponseData {
-  count: number;
-  nearestDays: number;
-  certificates: Certificate[];
-  available: boolean;
-  message?: string;
-}
+import { useClusterHealth } from '../../../contexts/ClusterHealthContext';
+import OdysseyTooltip from '../../../components/common/OdysseyTooltip';
+import { certificateSegments, summarizeCertificates, type Certificate } from '../certificateSpectrum';
 
 type SortKey = 'name' | 'type' | 'expiresAt' | 'daysLeft' | 'path' | 'subject';
 type ExpiryFilter = 'ALL' | 'OK' | 'WARNING' | 'CRITICAL';
@@ -86,10 +66,9 @@ function formatDate(value: string): string {
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(odysseyI18n.language, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
 }
 
-export default function CertificatesPanel({ refreshKey }: { refreshKey: number }): JSX.Element {
+export default function CertificatesPanel(_props: { refreshKey: number }): JSX.Element {
   useInterfaceLanguage();
-  const { currentCluster } = useCluster();
-  const [data, setData] = useState<ResponseData | null>(null);
+  const { certificates: data } = useClusterHealth();
   const [expiryFilter, setExpiryFilter] = useState<ExpiryFilter>('ALL');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
   const [sortKey, setSortKey] = useState<SortKey>('daysLeft');
@@ -115,32 +94,29 @@ export default function CertificatesPanel({ refreshKey }: { refreshKey: number }
     };
   }, [openFilter]);
 
+  const spectrumRef = useRef<HTMLDivElement>(null);
+  const spectrumTooltipId = useId();
+  const [capacity, setCapacity] = useState(40);
   useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      if (!currentCluster) return;
-      try {
-        const bootstrap = currentCluster.id;
-        const response = await axios.get<ResponseData>('/api/overview/certificates', {
-          headers: { 'X-Kafka-Profile-ID': bootstrap },
-        });
-        if (!cancelled) setData(response.data);
-      } catch (error) {
-        if (!cancelled) setData(null);
-        console.warn('Не удалось получить сертификаты Kafka:', error);
-      }
-    };
-    void load();
-    return () => { cancelled = true; };
-  }, [currentCluster?.id, currentCluster?.brokers, currentCluster?.bootstrapServers, refreshKey]);
+    const node = spectrumRef.current;
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const update = () => setCapacity(Math.max(4, Math.min(128, Math.floor((node.clientWidth + 4) / 14) * (node.dataset.expanded === 'true' ? 2 : 1))));
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    update();
+    return () => observer.disconnect();
+  }, []);
 
   const realCertificates = data?.certificates ?? [];
   const certificates = realCertificates;
   const known = certificates.filter(c => !c.error && c.expiresAt && !Number.isNaN(Date.parse(c.expiresAt)));
-  const expired = known.filter(c => Date.parse(c.expiresAt) < Date.now()).length;
-  const valid = known.filter(c => Date.parse(c.expiresAt) >= Date.now() && expiryStatus(c.daysLeft) === 'ok').length;
-  const expiring = known.length - expired - valid;
-  const unknown = certificates.length - known.length;
+  const { valid, expiring, expired, unknown } = summarizeCertificates(certificates);
+  const segments = certificateSegments(certificates, capacity);
+  const segmentDescription = (items: Certificate[], state: string) => {
+    const heading = items.length === 1 ? items[0].name : odysseyI18n.t('certificateSummary.group', { count: items.length, state: odysseyI18n.t('certificateSummary.' + state) });
+    const details = items.slice(0, 8).map(c => [c.name, c.type, formatDate(c.expiresAt), c.path].filter(Boolean).join(' · ')).join('\n');
+    return heading + '\n' + details + (items.length > 8 ? '\n' + odysseyI18n.t('certificateSummary.more', { count: items.length - 8 }) : '');
+  };
   const nearest = known.filter(c => Date.parse(c.expiresAt) >= Date.now() && c.daysLeft >= 0)
     .reduce<number | null>((min, c) => min === null ? c.daysLeft : Math.min(min, c.daysLeft), null);
   const typeCounts = [
@@ -208,18 +184,23 @@ export default function CertificatesPanel({ refreshKey }: { refreshKey: number }
 
       <div className="certificate-panel-body">
         <div className="certificate-spectrum-summary">
-          <div className="certificate-spectrum-total"><small>{odysseyI18n.t('certificateSummary.total')}</small><strong>{data?.available ? certificates.length : '—'}</strong></div>
-          <div className="certificate-spectrum-detail">
-            <div className="certificate-spectrum-bar" aria-hidden="true">
-              {([[valid, 'valid'], [expiring, 'expiring'], [expired, 'expired'], [unknown, 'unknown']] as const).flatMap(([count, state]) =>
-                Array.from({ length: count }, (_, index) => <span key={state + index} className={`certificate-spectrum-${state}`} />))}
+          <div className={certificates.length > 8 ? 'certificate-spectrum-overview has-many' : 'certificate-spectrum-overview'}>
+            <div className="certificate-spectrum-bar" data-expanded={certificates.length > 8} ref={spectrumRef} role="group" aria-label={odysseyI18n.t('interface.certificates')}>
+              {segments.map((segment, index) => <span key={segment.state + index} tabIndex={0} role="img"
+                className={'certificate-spectrum-' + segment.state}
+                aria-label={segmentDescription(segment.certificates, segment.state)}
+                data-tooltip-id={spectrumTooltipId} data-tooltip-content={segmentDescription(segment.certificates, segment.state)} />)}
             </div>
+            <OdysseyTooltip id={spectrumTooltipId} place="bottom" className="certificate-spectrum-tooltip" />
+          <div className="certificate-spectrum-total"><small>{odysseyI18n.t('certificateSummary.total')}</small><strong>{data?.available ? certificates.length : '—'}</strong></div>
             <div className="certificate-spectrum-legend">
               {[[valid, 'valid'], [expiring, 'expiring'], [expired, 'expired'], ...(unknown ? [[unknown, 'unknown']] : [])].map(([value, state]) => <span key={state} className={`certificate-spectrum-${state}`}><strong>{value}</strong> {odysseyI18n.t('certificateSummary.' + state)}</span>)}
             </div>
           </div>
+          <div className="certificate-spectrum-breakdown">
           <div className="certificate-spectrum-types">{typeCounts.map(item => <div key={item.label}><small>{item.label}</small><strong>{data?.available ? item.count : '—'}</strong></div>)}</div>
           <div className="certificate-spectrum-nearest"><small>{odysseyI18n.t('interface.nextExpiration')}</small><strong>{nearest === null ? '—' : odysseyI18n.t('interface.days', { v0: nearest })}</strong></div>
+          </div>
         </div>
         <div className="certificate-table-wrap">
           <div className="certificate-table">

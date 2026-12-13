@@ -7,7 +7,7 @@ import ru from '../../locales/ru/common.json';
 import en from '../../locales/en/common.json';
 
 const { source, controls } = vi.hoisted(() => ({
-  source: { cluster: null as any, data: null as any, loading: false, language: 'ru' },
+  source: { cluster: null as any, data: null as any, loading: false, language: 'ru', certificates: undefined as any, jmxAvailability: undefined as any },
   controls: { refreshNow: vi.fn(), timeRange: {}, refreshInterval: 0, isRefreshing: false, pageLoading: false },
 }));
 vi.mock('../../contexts/ClusterContext', () => ({ useCluster: () => ({ currentCluster: source.cluster }) }));
@@ -23,7 +23,7 @@ vi.mock('react-i18next', async (original) => ({ ...await original<typeof import(
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); source.cluster = null; source.data = null; source.loading = false; source.language = 'ru'; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); source.cluster = null; source.data = null; source.loading = false; source.language = 'ru'; source.certificates = undefined; source.jmxAvailability = undefined; });
 
 it('скрывает панель без выбора, показывает загрузку, недоступность и неизвестные данные', () => {
   const { rerender } = render(<HeaderClusterStatus />);
@@ -82,7 +82,7 @@ it('сохраняет контролы только в прежнем мони�
   expect(screen.queryByRole('button', { name: 'Обновить' })).toBeNull();
 });
 
-it('сохраняет исходные пояснения всех состояний в структурированной подсказке', async () => {
+it('показывает показатели без повтора статуса и общего описания', async () => {
   source.cluster = { id: 'a', connectionStatus: 'connected' };
   const { rerender, container } = render(<HeaderClusterStatus />);
   for (const state of ['healthy', 'warning', 'critical', 'unknown'] as const) {
@@ -90,13 +90,13 @@ it('сохраняет исходные пояснения всех состоя
     rerender(<HeaderClusterStatus />);
     const description = ru.headerCluster[`${state}Description`];
     const icon = screen.getByLabelText(description);
-    fireEvent.mouseOver(icon);
-    const tooltip = await screen.findByRole('tooltip');
-    expect(within(tooltip).getByText('Состояние кластера')).toBeTruthy();
-    expect(within(tooltip).getByText('Статус')).toBeTruthy();
-    expect(within(tooltip).getByText(ru.headerCluster[state])).toBeTruthy();
-    expect(within(tooltip).getByText(description)).toBeTruthy();
-    expect(icon.tabIndex).toBe(0);
+    fireEvent.click(icon.closest('button')!);
+    const tooltip = await screen.findByRole('dialog');
+    expect(tooltip.getAttribute('aria-label')).toBe('Состояние кластера');
+    expect(within(tooltip).queryByText(ru.headerCluster[state])).toBeNull();
+    expect(within(tooltip).queryByText(description)).toBeNull();
+    expect(icon.closest('button')!.tabIndex).toBe(0);
+    fireEvent.keyDown(document, { key: 'Escape' });
     expect(container.querySelector(`.header-cluster-state.is-${state} svg`)).toBeTruthy();
   }
 });
@@ -198,4 +198,67 @@ it('показывает версии из SSH и минимальное вре�
   source.data.brokers[1].online = false;
   rerender(<HeaderClusterStatus />);
   expect(screen.getByText('Uptime: N/A')).toBeTruthy();
+});
+
+ it('раскрывает фактические причины и отличает неполное покрытие от неисправности Kafka', () => {
+  source.cluster = { id: 'a', revision: 1, connectionStatus: 'connected' };
+  source.data = { status: 'healthy', brokerCount: 2, onlineBrokers: 2, isr: { inSync: 6, total: 6 },
+    brokers: [{ id: 1, online: true }, { id: 2, online: true }], underReplicated: 0 };
+  source.jmxAvailability = { statuses: { 1: 'connected', 2: 'timeout' }, configured: true };
+  source.certificates = { available: true, certificates: [{ name: 'CA', expiresAt: '2099-01-01', daysLeft: 100 }] };
+  const { rerender } = render(<HeaderClusterStatus />);
+  const button = screen.getByRole('button');
+  fireEvent.click(button);
+  let popup = screen.getByRole('dialog');
+  expect(within(popup).queryByText('Кластер стабилен')).toBeNull();
+  expect(within(popup).getByText('6/6')).toBeTruthy();
+  expect(within(popup).getByText('Покрытие SSH').closest('div')?.textContent).toContain('0/2');
+  expect(within(popup).getByText('Покрытие JVM/JMX').closest('div')?.textContent).toContain('1/2');
+  expect(within(popup).getByText(ru.headerCluster.monitoringOnly)).toBeTruthy();
+  fireEvent.click(button);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(button);
+  fireEvent.mouseDown(document.body);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  source.data = { ...source.data, status: 'warning', underReplicated: 2 };
+  rerender(<HeaderClusterStatus />);
+  fireEvent.click(button);
+  popup = screen.getByRole('dialog');
+  expect(within(popup).getByText('Неполная репликация партиций').closest('div')?.textContent).toContain('2');
+  source.cluster = { id: 'b', revision: 1, connectionStatus: 'connected' };
+  rerender(<HeaderClusterStatus />);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it.each(['ru', 'en'])('не дублирует статус и uptime, ставит причины первыми и сохраняет пояснение мониторинга при полном покрытии (%s)', language => {
+  source.language = language;
+  const locale = language === 'ru' ? ru : en;
+  source.cluster = { id: 'a', revision: 1, connectionStatus: 'connected' };
+  source.data = { status: 'warning', brokerCount: 1, onlineBrokers: 1, emptyGroups: 1, isr: { inSync: 3, total: 3 },
+    brokers: [{ id: 1, online: true, hostMetrics: { status: 'connected', process: { state: 'active', uptime_seconds: 3600 } } }] };
+  source.jmxAvailability = { statuses: { 1: 'connected' }, configured: true };
+  render(<HeaderClusterStatus />);
+  fireEvent.click(screen.getByRole('button'));
+  const popup = screen.getByRole('dialog');
+  expect(popup.firstElementChild?.textContent).toBe(locale.headerCluster.reasons);
+  expect(within(popup).getByText(locale.headerCluster.emptyGroups)).toBeTruthy();
+  expect(within(popup).queryByText(locale.headerCluster.warning)).toBeNull();
+  expect(within(popup).queryByText(locale.headerCluster.warningDescription)).toBeNull();
+  expect(within(popup).queryByText(locale.headerCluster.shortestBrokerUptime)).toBeNull();
+  const hint = within(popup).getByText(locale.headerCluster.monitoringOnly);
+  expect(hint.closest('.header-health-hints')?.previousElementSibling?.classList.contains('header-health-reasons')).toBe(true);
+  expect(hint.closest('.header-health-hints')?.nextElementSibling?.classList.contains('header-health-details')).toBe(true);
+  expect(screen.getByText(language === 'ru' ? 'Мин. время работы брокеров: 1 ч' : 'Min. broker uptime: 1 hr')).toBeTruthy();
+});
+
+it.each(['ru', 'en'])('дополняет общие пояснения контекстной подсказкой при недостатке данных Kafka (%s)', language => {
+  source.language = language;
+  const locale = language === 'ru' ? ru : en;
+  source.cluster = { id: 'a', connectionStatus: 'connected' };
+  source.data = { status: 'unknown', brokers: [] };
+  render(<HeaderClusterStatus />);
+  fireEvent.click(screen.getByRole('button'));
+  const popup = screen.getByRole('dialog');
+  expect(within(popup).getByText(locale.headerCluster.monitoringOnly)).toBeTruthy();
+  expect(within(popup).getByText(locale.headerCluster.incompleteKafkaData)).toBeTruthy();
 });

@@ -295,3 +295,39 @@ it('не добавляет controller-only узлы в семь карточе�
   expect(screen.queryByText('Контроллер')).toBeNull();
   expect(screen.queryByText('Резервный контроллер')).toBeNull();
 });
+
+it('показывает ядра и RAM уникальных хостов, объединяет нижние показатели без отдельных i', () => {
+  const hostMetrics = { hostId:'shared', cpu:25, logicalCpus:8, ramUsed:4e9, ramTotal:16e9 };
+  const {container}=render(<BrokersPanel data={{brokers:[
+    {id:1,cpu:25,brokerStatus:'online',hostMetrics},
+    {id:2,cpu:25,brokerStatus:'offline',hostMetrics},
+  ],leaders:10,replicasTotal:20,isr:{inSync:19,total:20},underReplicated:1}} />);
+  expect(screen.getByText('2 / 8 ядер')).toBeTruthy();
+  expect(screen.getByText('4 / 16 GB')).toBeTruthy();
+  expect(screen.getByText('Онлайн: 1/2')).toBeTruthy();
+  expect(container.querySelector('.broker-overview-caption')?.textContent).toContain('брокеров');
+  expect(container.querySelectorAll('.broker-overview-footer .broker-overview-kpis > div')).toHaveLength(5);
+  expect(container.querySelector('.broker-overview-footer .panel-info-trigger')).toBeNull();
+  expect(container.querySelector('[data-tooltip-content="' + ru.brokerOverview.isrInfo + '"]')).toBeTruthy();
+  expect(container.querySelector('.broker-overview-kpis [title]')).toBeNull();
+});
+
+it('согласует суммы ресурсов с кольцами и различает URP ноль, проблему и Н/Д', () => {
+  const brokers = [
+    {id:1,hostMetrics:{hostId:'one',cpu:100,logicalCpus:4,ramUsed:1e9,ramTotal:4e9}},
+    {id:2,hostMetrics:{hostId:'two',cpu:0,logicalCpus:8,ramUsed:3e9,ramTotal:8e9}},
+  ];
+  const {container,rerender}=render(<BrokersPanel data={{brokers,underReplicated:1}} />);
+  expect(screen.getByText('4 / 12 ядер')).toBeTruthy();
+  expect(screen.getByText('4 / 12 GB')).toBeTruthy();
+  for (const metric of ['cpu','memory']) {
+    const arc=container.querySelector('.broker-overview-gauge .broker-metric-'+metric+' .broker-overview-arc');
+    expect(parseFloat(arc!.getAttribute('stroke-dasharray')!)).toBeCloseTo(25);
+  }
+  const urp=()=>container.querySelector('.broker-overview-kpis > div:nth-child(4) dd');
+  expect(urp()?.getAttribute('data-state')).toBe('critical');
+  rerender(<BrokersPanel data={{brokers,underReplicated:0}} />);
+  expect(urp()?.getAttribute('data-state')).toBe('healthy');
+  rerender(<BrokersPanel data={{brokers}} />);
+  expect(urp()?.getAttribute('data-state')).toBe('unknown');
+});

@@ -638,3 +638,25 @@
   animation: pageHeaderLoadingWave 1.8s linear infinite;
 }
 
+
+/* Раскрытие общего статуса не участвует в раскладке заголовка. */
+button.header-cluster-state { border:0; padding:0; background:transparent; font:inherit; text-align:left; cursor:pointer; }
+button.header-cluster-state:focus-visible { outline:2px solid var(--accent-color); outline-offset:4px; border-radius:var(--panel-radius); }
+.header-cluster-chevron { width:14px; height:14px; color:var(--text-secondary); transition:transform .15s ease; }
+.header-cluster-state[aria-expanded="true"] .header-cluster-chevron { transform:rotate(180deg); }
+.header-health-popup { z-index:2000; box-sizing:border-box; overflow:auto; padding:18px; border:1px solid var(--border-color); border-radius:var(--panel-radius); background:var(--panel-bg); color:var(--text-primary); box-shadow:0 12px 32px rgb(0 0 0 / 24%); font-size:13px; }
+.header-health-monitoring-note { color:var(--text-secondary); font-size:12px; }
+.header-health-details { display:grid; gap:11px; margin:0; padding:14px 0; border-top:1px solid var(--border-color); }
+.header-health-details > div { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 12px; }
+.header-health-details dt { display:flex; align-items:center; gap:7px; color:var(--text-primary); }
+.header-health-details dt svg { width:14px; height:14px; flex:none; }
+.header-health-details dd { margin:0; font-weight:650; font-variant-numeric:tabular-nums; }
+.header-health-details small { grid-column:1 / -1; padding-inline-start:21px; color:var(--text-secondary); font-size:11px; }
+.header-health-popup .is-healthy svg, .header-health-popup .is-healthy dd { color:var(--success-color); }
+.header-health-popup .is-warning svg, .header-health-popup .is-warning dd { color:#f59e0b; }
+.header-health-popup .is-critical svg, .header-health-popup .is-critical dd { color:var(--danger-color); }
+.header-health-popup .is-unknown svg, .header-health-popup .is-unknown dd { color:var(--text-secondary); }
+.header-health-reasons-title { display:block; margin:0 0 10px; }
+.header-health-hints { display:grid; gap:8px; margin-bottom:14px; }
+.header-health-monitoring-note { margin:0; }
+.header-health-reasons, .header-health-details:first-child { border-top:0; padding-top:0; }

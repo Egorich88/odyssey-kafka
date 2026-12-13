@@ -8,22 +8,34 @@ export interface JmxSample {
 }
 const empty: JmxSample[] = [];
 
-export function useJmxAvailability({ id, revision }: BrokerProfile, refresh: unknown) {
-  const [snapshot, setSnapshot] = useState<{ id: string; revision: number | undefined; configured: boolean; statuses: Record<string, string> }>();
+export interface JmxAvailability {
+  id: string; revision: number | undefined; configured: boolean; intervalSeconds?: number; statuses: Record<string, string>; stale?: boolean;
+}
+export function useJmxAvailability(profile: BrokerProfile | null, refresh: unknown) {
+  const id = profile?.id, revision = profile?.revision;
+  const key = JSON.stringify([id, revision]);
+  const [snapshots, setSnapshots] = useState(new Map<string, JmxAvailability>());
   useEffect(() => {
+    if (!id || revision === undefined) return;
     const request = new AbortController();
     void ownerFetch('/api/monitoring/jmx', { signal: request.signal, headers: {
       'X-Kafka-Profile-ID': id, 'X-Kafka-Profile-Revision': String(revision),
     } }).then(async response => {
-      if (!response.ok) return;
+      if (!response.ok) throw new Error();
       const data = await response.json();
       if (!request.signal.aborted && data.revision === revision) {
-        setSnapshot({ id, revision, configured: Boolean(data.enabled && data.targets?.length), statuses: data.statuses ?? {} });
+        setSnapshots(previous => new Map(previous).set(key, { id, revision,
+          configured: Boolean(data.enabled && data.targets?.length), intervalSeconds: data.intervalSeconds, statuses: data.statuses ?? {}, stale: false }));
       }
-    }).catch(() => { /* Сохраняем статус текущей ревизии при кратком сбое. */ });
+    }).catch(() => {
+      if (!request.signal.aborted) setSnapshots(previous => {
+        const saved = previous.get(key);
+        return saved ? new Map(previous).set(key, { ...saved, stale: true }) : previous;
+      });
+    });
     return () => request.abort();
-  }, [id, revision, refresh]);
-  return snapshot?.id === id && snapshot.revision === revision ? snapshot : undefined;
+  }, [id, revision, refresh, key]);
+  return snapshots.get(key);
 }
 
 export function useJmxHistory(profile: BrokerProfile | null, range: TimeRange, refresh: unknown) {
@@ -52,12 +64,13 @@ export function useJmxHistory(profile: BrokerProfile | null, range: TimeRange, r
 }
 
 // Для каждого 30-секундного окна берём последнее измерение каждого брокера.
-export function jmxBuckets(samples: JmxSample[]) {
+// Для текущих карточек aggregateLatest объединяет последние измерения брокеров без окон графика.
+export function jmxBuckets(samples: JmxSample[], aggregateLatest = false) {
   const buckets=new Map<number,Map<number,JmxSample>>();
   for (const point of samples) {
     const at=Date.parse(point.at);
     if (!Number.isFinite(at)) continue;
-    const period=Math.floor(at/30000);
+    const period=aggregateLatest ? 0 : Math.floor(at/30000);
     const brokers=buckets.get(period) ?? new Map<number,JmxSample>();
     const previous=brokers.get(point.brokerId);
     if (!previous || Date.parse(previous.at)<=at) brokers.set(point.brokerId,point);
@@ -82,7 +95,8 @@ export function jmxBuckets(samples: JmxSample[]) {
         topics.set(topic,(topics.get(topic) ?? 0)+value);
       }
     }
-    return {timestamp, time:new Date(timestamp).toISOString(), covered:io.length,
+    const threads = data.flatMap(point => Number.isFinite(point.values!['jvm.ThreadCount']) && point.values!['jvm.ThreadCount'] >= 0 ? [point.values!['jvm.ThreadCount']] : []);
+    return {threads:threads.length ? threads.reduce((total,value)=>total+value,0) : null, timestamp, time:new Date(timestamp).toISOString(), covered:io.length,
       measuredAt: data.length ? Math.max(...data.map(point => Date.parse(point.at))) : null,
       requestRate: requestRates.length ? requestRates.reduce((total, value) => total + value, 0) : null,
       incoming:io.length ? io.reduce((v,p)=>v+p.values!['kafka.BytesInPerSec'],0):null,

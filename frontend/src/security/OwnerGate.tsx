@@ -3,9 +3,10 @@ import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 import { ownerExpiredEvent, setOwnerCSRF } from './ownerSession';
 import './owner.css';
+import { documentationUrl } from '../services/documentationUrl';
 
 export default function OwnerGate({ children }: { children: ReactNode }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [ready, setReady] = useState(false);
   const [checking, setChecking] = useState(true);
   const [password, setPassword] = useState('');
@@ -57,11 +58,14 @@ export default function OwnerGate({ children }: { children: ReactNode }) {
     <div className="owner-gate__brand"><img src="/logo.svg" width={48} height={48} alt="" /><span>ODYSSEY</span></div>
     <h1>{t('owner.title')}</h1>
     {checking ? <p role="status">{t('owner.checking')}</p> : <>
-      <p className="owner-gate__hint">{t('owner.localSetup')}</p>
       <label htmlFor="owner-password">{t('owner.password')}</label>
-      <input id="owner-password" type="password" autoComplete="current-password" value={password}
+      <input id="owner-password" type="password" autoComplete="current-password" aria-describedby="owner-password-hint" value={password}
         onChange={event => setPassword(event.target.value)} required maxLength={1024} disabled={busy} />
+      <small id="owner-password-hint" className="owner-gate__hint">{t('owner.passwordHint')}</small>
       <button className="primary-btn" type="submit" disabled={busy}>{t(busy ? 'owner.signingIn' : 'owner.signIn')}</button>
+      <a className="owner-gate__docs" href={documentationUrl(i18n.resolvedLanguage)} target="_blank" rel="noopener noreferrer">
+        {t('about.docs')} <span aria-hidden="true">↗</span>
+      </a>
       {error && <p className="owner-gate__error" role="alert">{t('owner.error')}</p>}
     </>}
   </form></main>;
