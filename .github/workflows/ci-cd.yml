@@ -169,7 +169,10 @@ jobs:
           fi
 
           RELEASE_TITLE="Release $CURRENT_TAG"
-          if [[ "$CURRENT_TAG" == v4.4.2 ]]; then
+          if [[ "$CURRENT_TAG" == v4.4.3 ]]; then
+            RELEASE_TITLE="Odyssey v4.4.3 — Kafka Provider и улучшения мониторинга"
+            CHANGES="$(cat docs/release-v4.4.3.md)"
+          elif [[ "$CURRENT_TAG" == v4.4.2 ]]; then
             RELEASE_TITLE="Odyssey v4.4.2 — Hotfix"
             CHANGES="$(cat docs/release-v4.4.2.md)"
           elif [[ "$CURRENT_TAG" == v4.4.1 ]]; then

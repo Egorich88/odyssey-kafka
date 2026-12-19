@@ -36,7 +36,7 @@ import { useTranslation as useInterfaceLanguage } from 'react-i18next';
  */
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { FiChevronDown, FiChevronUp, FiCheck } from 'react-icons/fi';
+import { FiChevronDown, FiChevronUp, FiCheck, FiClock, FiFileText, FiKey, FiShield } from 'react-icons/fi';
 import { LuShieldCheck } from 'react-icons/lu';
 import PanelInfo from '../../../components/common/PanelInfo';
 import PanelFullscreenButton from './PanelFullscreenButton';
@@ -100,9 +100,15 @@ export default function CertificatesPanel(_props: { refreshKey: number }): JSX.E
   useEffect(() => {
     const node = spectrumRef.current;
     if (!node || typeof ResizeObserver === 'undefined') return;
-    const update = () => setCapacity(Math.max(4, Math.min(128, Math.floor((node.clientWidth + 4) / 14) * (node.dataset.expanded === 'true' ? 2 : 1))));
+    const container = node.parentElement;
+    if (!container) return;
+    const update = () => {
+      const expanded = node.closest('.is-panel-fullscreen') !== null;
+      const reserved = expanded ? 180 : container.clientWidth <= 680 ? 58 : 255;
+      setCapacity(Math.max(1, Math.min(128, Math.floor((container.clientWidth - reserved + 4) / 18))));
+    };
     const observer = new ResizeObserver(update);
-    observer.observe(node);
+    observer.observe(container);
     update();
     return () => observer.disconnect();
   }, []);
@@ -198,8 +204,8 @@ export default function CertificatesPanel(_props: { refreshKey: number }): JSX.E
             </div>
           </div>
           <div className="certificate-spectrum-breakdown">
-          <div className="certificate-spectrum-types">{typeCounts.map(item => <div key={item.label}><small>{item.label}</small><strong>{data?.available ? item.count : '—'}</strong></div>)}</div>
-          <div className="certificate-spectrum-nearest"><small>{odysseyI18n.t('interface.nextExpiration')}</small><strong>{nearest === null ? '—' : odysseyI18n.t('interface.days', { v0: nearest })}</strong></div>
+          <div className="certificate-spectrum-types">{typeCounts.map(item => <div key={item.label}>{item.label === 'CA' ? <FiShield aria-hidden="true" /> : item.label === 'Client' ? <FiKey aria-hidden="true" /> : <FiFileText aria-hidden="true" />}<small>{item.label}</small><strong>{data?.available ? item.count : '—'}</strong></div>)}</div>
+          <div className="certificate-spectrum-nearest"><FiClock aria-hidden="true" /><small>{odysseyI18n.t('interface.nextExpiration')}</small><strong>{nearest === null ? '—' : odysseyI18n.t('interface.days', { v0: nearest })}</strong></div>
           </div>
         </div>
         <div className="certificate-table-wrap">

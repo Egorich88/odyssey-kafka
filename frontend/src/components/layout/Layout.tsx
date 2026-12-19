@@ -67,7 +67,7 @@ import CreateClusterPanel from '../CreateClusterPanel';
 import ClusterSettingsPanel from '../ClusterSettingsPanel';
 import PageHeader from '../page-header/PageHeader';
 import { DashboardControlsProvider } from '../../contexts/DashboardControlsContext';
-import { ClusterHealthProvider } from '../../contexts/ClusterHealthContext';
+import { ClusterHealthProvider, useClusterHealth } from '../../contexts/ClusterHealthContext';
 import ClusterStatusScreen from '../cluster-status/ClusterStatusScreen';
 import '../cluster-status/cluster-status-screen.css';
 import { PAGE_CONFIG } from '../page-header/page-config';
@@ -238,7 +238,7 @@ const Layout = () => {
             {clusterUnavailable && kafkaRequiredPage ? (
               <ClusterStatusScreen status={clusterStatus} />
             ) : (
-              <Outlet />
+              <HealthOutlet enabled={kafkaRequiredPage} />
             )}
           </div>
         </main>
@@ -282,3 +282,10 @@ const Layout = () => {
 };
 
 export default Layout;
+
+// Используем общий экран после ошибки загрузки состояния выбранного кластера.
+function HealthOutlet({ enabled }: { enabled: boolean }) {
+  const { status } = useClusterHealth();
+  return enabled && (status === 'error' || status === 'disconnected')
+    ? <ClusterStatusScreen status={status} /> : <Outlet />;
+}

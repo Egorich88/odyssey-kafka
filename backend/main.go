@@ -34,8 +34,6 @@ import (
 	"os"
 	"strings"
 	"time"
-
-	"github.com/IBM/sarama"
 )
 
 // =============================================================================
@@ -59,12 +57,6 @@ func parseBootstrapServers(bootstrap string) []string {
 		}
 	}
 	return addresses
-}
-
-// createAdminClient создаёт административный клиент Sarama для управления кластером.
-func createAdminClient(bootstrap string) (sarama.ClusterAdmin, error) {
-	config := kafkaConfigForProfile(bootstrap)
-	return sarama.NewClusterAdmin(kafkaProfileBrokers(bootstrap), config)
 }
 
 // sendJSONError отправляет JSON-ответ с сообщением об ошибке и HTTP-статусом.

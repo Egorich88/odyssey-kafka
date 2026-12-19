@@ -44,8 +44,6 @@ import (
 	"errors"
 	"net/http"
 	"time"
-
-	"github.com/IBM/sarama"
 )
 
 // ClusterHealthResponse — агрегированное состояние Kafka-кластера.
@@ -62,6 +60,7 @@ type ClusterHealthResponse struct {
 	ISR                  ISRHealth                    `json:"isr"`
 	OfflinePartitions    int                          `json:"offlinePartitions"`
 	UnderReplicated      int                          `json:"underReplicated"`
+	UnderMinISR          *int                         `json:"underMinIsr"`
 	PartitionsTotal      int                          `json:"partitionsTotal"`
 	ReplicasTotal        int                          `json:"replicasTotal"`
 	Leaders              int                          `json:"leaders"`
@@ -116,13 +115,7 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	config, metadataRevision := kafkaConfigAndRevision(bootstrap)
-	config.Version = sarama.V2_8_0_0
-	config.Net.DialTimeout = 3 * time.Second
-	config.Net.ReadTimeout = 2 * time.Second
-	config.Net.WriteTimeout = 2 * time.Second
-
-	client, err := sarama.NewClient(kafkaProfileBrokers(bootstrap), config)
+	client, metadataRevision, err := brokerMetadataProvider.OpenMetadata(bootstrap, true)
 	if err != nil {
 		_ = json.NewEncoder(w).Encode(ClusterHealthResponse{
 			Status: "unknown",
@@ -131,8 +124,8 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	defer client.Close()
 
-	brokers := client.Brokers()
-	clusterID, quorum := loadControllerQuorum(r.Context(), client, bootstrap, config)
+	brokers := client.Nodes()
+	clusterID, quorum := client.Quorum(r.Context())
 
 	healthBrokers := make([]HealthBrokerInfo, 0, len(brokers))
 	brokerByID := make(map[int32]int, len(brokers))
@@ -140,16 +133,16 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 	for _, broker := range brokers {
 
 		info := HealthBrokerInfo{
-			ID:             broker.ID(),
-			Address:        broker.Addr(),
-			Rack:           broker.Rack(),
+			ID:             broker.ID,
+			Address:        broker.Address,
+			Rack:           broker.Rack,
 			BrokerStatus:   brokerUnknown,
-			Controller:     quorum.role(clusterID, broker.ID()) == "active",
-			ControllerRole: quorum.role(clusterID, broker.ID()),
+			Controller:     quorum.role(clusterID, broker.ID) == "active",
+			ControllerRole: quorum.role(clusterID, broker.ID),
 			Version:        "unknown",
 		}
 
-		if point := activeMonitor.latest(bootstrap, broker.ID(), time.Now()); point != nil {
+		if point := activeMonitor.latest(bootstrap, broker.ID, time.Now()); point != nil {
 			info.HostMetrics = point
 			if point.InstalledVersion != "" {
 				info.Version = point.InstalledVersion
@@ -162,7 +155,7 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		healthBrokers = append(healthBrokers, info)
-		brokerByID[broker.ID()] = len(healthBrokers) - 1
+		brokerByID[broker.ID] = len(healthBrokers) - 1
 	}
 
 	topics, err := client.Topics()
@@ -186,6 +179,15 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 	underReplicated := 0
 	offlinePartitions := 0
 	partitionStateUnknown := false
+	underMinCount := 0
+	underMinComplete := true
+	var topicConfigs map[string]map[string]string
+	if len(topics) > 0 {
+		topicConfigs, err = topicConfigSnapshots.get(bootstrap, clusterID, metadataRevision, topics)
+		if err != nil {
+			underMinComplete = false
+		}
+	}
 	var assignments *[]BrokerPartitionAssignment
 	assignmentsPartial := false
 	if r.URL.Query().Get("include") == "assignments" {
@@ -213,6 +215,11 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 				partitionStateUnknown = true
 				continue
 			}
+			if below, known := underMinISR(len(isr), topicConfigs[topic]); !known {
+				underMinComplete = false
+			} else if below {
+				underMinCount++
+			}
 
 			totalReplicas += len(replicas)
 			inSyncReplicas += len(isr)
@@ -226,14 +233,14 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 
-			leader, leaderErr := client.Leader(topic, partition)
+			leader, leaderErr := client.LeaderNode(topic, partition)
 			if assignments != nil {
 				if len(*assignments) >= maxBrokerAssignments {
 					assignmentsPartial = true
 				} else {
 					var leaderID *int32
 					if leaderErr == nil && leader != nil {
-						id := leader.ID()
+						id := leader.ID
 						leaderID = &id
 					}
 					*assignments = append(*assignments, BrokerPartitionAssignment{Topic: topic, ID: partition, Leader: leaderID, Replicas: replicas, ISR: isr})
@@ -241,11 +248,11 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 			}
 			if leaderErr == nil && leader != nil {
 				leaderCount++
-				if brokerIndex, ok := brokerByID[leader.ID()]; ok {
+				if brokerIndex, ok := brokerByID[leader.ID]; ok {
 					healthBrokers[brokerIndex].LeaderCount++
 				}
 			} else {
-				if errors.Is(leaderErr, sarama.ErrLeaderNotAvailable) {
+				if errors.Is(leaderErr, errKafkaLeaderUnavailable) {
 					offlinePartitions++
 				} else {
 					partitionStateUnknown = true
@@ -268,7 +275,7 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Consumer Group состояние.
-	admin, adminClient, revision, groupErr := newBrokerStatusAdmin(bootstrap, true)
+	admin, revision, groupErr := brokerObservationProvider.OpenObservation(bootstrap, true)
 	var groups map[string]string
 	var statuses map[brokerEndpoint]brokerStatus
 	diskOwnsClient := false
@@ -278,7 +285,7 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 				_ = admin.Close()
 			}
 		}()
-		groups, statuses, groupErr = listObservedGroups(adminClient)
+		groups, statuses, groupErr = admin.Groups()
 		if groupErr != nil {
 			groups = nil
 		}
@@ -289,12 +296,12 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 	deadGroups := 0
 
 	for groupName := range groups {
-		descriptions, describeErr := admin.DescribeConsumerGroups([]string{groupName})
-		if describeErr != nil || len(descriptions) == 0 || descriptions[0] == nil {
+		description, describeErr := admin.Measurement(groupName)
+		if describeErr != nil || description == nil {
 			continue
 		}
 
-		switch normalizeConsumerGroupState(descriptions[0].State) {
+		switch normalizeConsumerGroupState(description.State) {
 		case "Rebalancing":
 			rebalancingGroups++
 		case "Empty":
@@ -310,8 +317,8 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 	} else {
 		profile := brokerDiskProfile{bootstrap: bootstrap, revision: revision}
 		disks := overviewBrokerDisks.get(profile, time.Now())
-		if adminClient != nil {
-			done := overviewBrokerDisks.refresh(profile, adminClient, statuses, admin.Close)
+		if admin != nil {
+			done := admin.RefreshDisk(profile, statuses)
 			diskOwnsClient = done != nil
 			if diskOwnsClient && disks == nil {
 				timer := time.NewTimer(brokerDiskInitialWait)
@@ -343,14 +350,19 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	onlineBrokers, networkProblems := applyBrokerStatuses(healthBrokers, statuses)
+	var underMinValue *int
+	_, latestHealthRevision := kafkaAuthProfileSnapshot(bootstrap)
+	if underMinComplete && !partitionStateUnknown && latestHealthRevision == metadataRevision && r.Context().Err() == nil {
+		underMinValue = &underMinCount
+	}
 	status := "healthy"
 
 	switch {
-	case offlinePartitions > 0 || networkProblems > 0 || deadGroups > 0:
+	case offlinePartitions > 0 || networkProblems > 0 || deadGroups > 0 || underMinValue != nil && *underMinValue > 0:
 		status = "critical"
 	case underReplicated > 0 || rebalancingGroups > 0 || emptyGroups > 0:
 		status = "warning"
-	case partitionStateUnknown || groupErr != nil || onlineBrokers < len(healthBrokers) || len(healthBrokers) == 0:
+	case partitionStateUnknown || underMinValue == nil || groupErr != nil || onlineBrokers < len(healthBrokers) || len(healthBrokers) == 0:
 		status = "unknown"
 	}
 
@@ -370,6 +382,7 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 		},
 		OfflinePartitions: offlinePartitions,
 		UnderReplicated:   underReplicated,
+		UnderMinISR:       underMinValue,
 		PartitionsTotal:   totalPartitions,
 		ReplicasTotal:     totalReplicas,
 		Leaders:           leaderCount,

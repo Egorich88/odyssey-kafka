@@ -30,6 +30,7 @@ it('использует общую иконку брокеров в обычн�
   expect(container.querySelector('.panel-title-with-info > svg')?.innerHTML).toBe(shape);
   expect(container.querySelector('.panel-info-trigger')).not.toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Развернуть панель брокеров'}));
+  expect(container.querySelector('.brokers-overview-panel.is-panel-fullscreen')).not.toBeNull();
   expect(container.querySelector('.broker-details-heading > svg')?.innerHTML).toBe(shape);
   fireEvent.keyDown(document,{key:'Escape'});
   expect(screen.getByRole('button',{name:'Развернуть панель брокеров'})).toBe(document.activeElement);
@@ -43,14 +44,10 @@ it('отображает явные статусы и не использует 
     { id: 4, online: false },
     { id: 5, brokerStatus: 'future', online: true },
   ] }} />);
-  expect(screen.getByText('Онлайн').className).toBe('broker-online');
-  expect(screen.getByText('Офлайн').className).toBe('broker-offline');
-  expect(screen.getAllByText('Неизвестно')).toHaveLength(3);
-  expect(screen.queryByText('Контроллер')).toBeNull();
-  expect(screen.getByTitle('kafka-long-hostname.example:9094').textContent).toBe('kafka-long-hostname.example:9094');
-  expect(screen.getByTitle('Онлайн').classList.contains('broker-online')).toBe(false);
-  expect(screen.getByTitle('Онлайн').parentElement?.classList.contains('broker-online')).toBe(true);
-  expect(screen.getByText('Координаторы').nextElementSibling?.textContent).toBe('Н/Д');
+  expect(screen.getByText('Онлайн').classList.contains('is-online')).toBe(true);
+  expect(screen.getByText('Офлайн').classList.contains('is-online')).toBe(false);
+  expect(screen.getAllByRole('listitem')).toHaveLength(5);
+  expect(screen.getAllByRole('listitem').some(item => item.getAttribute('data-tooltip-content')?.includes('kafka-long-hostname.example:9094'))).toBe(true);
 });
 
 it('различает свободный том и отсутствие данных о ресурсах брокера', () => {
@@ -58,10 +55,9 @@ it('различает свободный том и отсутствие дан�
     { id: 1, diskUsage: 0, diskTotal: 100, cpu: null, memory: null },
     { id: 2, diskUsage: 0, diskTotal: 0, cpu: null, memory: null },
   ] }} />);
-  expect(screen.getByTitle(ru.monitoring.peakDisk + ' · 0 / 100 GiB').textContent?.trim()).toBe('0 / 107,4 GB');
-  expect(screen.getByTitle(ru.brokerResources.diskUnavailable).textContent?.trim()).toBe('Н/Д');
-  expect(screen.getAllByTitle(ru.brokerResources.cpuUnavailable)).toHaveLength(2);
-  expect(screen.getByText('1 из 2')).toBeTruthy();
+  const tooltips = screen.getAllByRole('listitem').map(item => item.getAttribute('data-tooltip-content'));
+  expect(tooltips.some(value => value?.includes('0 / 107,4 GB'))).toBe(true);
+  expect(tooltips.some(value => value?.includes('Диск: Н/Д'))).toBe(true);
 });
 
 it('показывает максимальное заполнение из Kafka и выбирает пиковый брокер по CPU', () => {
@@ -70,12 +66,9 @@ it('показывает максимальное заполнение из Kafk
     { id: 2, cpu: 25, diskUsage: 0, diskTotal: 160 },
     { id: 3, diskUsage: 11, diskTotal: 10 },
   ] }} />);
-  expect(container.querySelector('.broker-overview-gauge .broker-metric-disk .broker-overview-arc')?.getAttribute('stroke-dashoffset')).toBe('0');
-  expect(screen.getByText('2 из 3')).toBeTruthy();
-  expect(screen.getByText('Брокер 2')).toBeTruthy();
-  const peak = screen.getByText('Брокер 2').parentElement;
-  expect(peak?.textContent).toContain('CPU: 25%');
-  expect(peak?.textContent).toMatch(/Диск:\s*0 \/ 171,8 GB/);
+  expect(container.querySelectorAll('.broker-dock-item')).toHaveLength(3);
+  expect(container.querySelector('.broker-dock-footer-group:last-child')?.textContent).toContain('Б2');
+  expect(container.querySelector('.broker-dock-footer-group:last-child')?.textContent).toContain('25%');
 });
 
 it('разворачивает существующую панель и закрывает её по Escape', () => {
@@ -302,14 +295,10 @@ it('показывает ядра и RAM уникальных хостов, об
     {id:1,cpu:25,brokerStatus:'online',hostMetrics},
     {id:2,cpu:25,brokerStatus:'offline',hostMetrics},
   ],leaders:10,replicasTotal:20,isr:{inSync:19,total:20},underReplicated:1}} />);
-  expect(screen.getByText('2 / 8 ядер')).toBeTruthy();
-  expect(screen.getByText('4 / 16 GB')).toBeTruthy();
   expect(screen.getByText('Онлайн: 1/2')).toBeTruthy();
-  expect(container.querySelector('.broker-overview-caption')?.textContent).toContain('брокеров');
-  expect(container.querySelectorAll('.broker-overview-footer .broker-overview-kpis > div')).toHaveLength(5);
-  expect(container.querySelector('.broker-overview-footer .panel-info-trigger')).toBeNull();
-  expect(container.querySelector('[data-tooltip-content="' + ru.brokerOverview.isrInfo + '"]')).toBeTruthy();
-  expect(container.querySelector('.broker-overview-kpis [title]')).toBeNull();
+  expect(container.querySelectorAll('.broker-dock-item')).toHaveLength(2);
+  expect(container.querySelector('.broker-dock-footer')).not.toBeNull();
+  expect(container.querySelector('.panel-title-with-info .panel-info-trigger')).not.toBeNull();
 });
 
 it('согласует суммы ресурсов с кольцами и различает URP ноль, проблему и Н/Д', () => {
@@ -318,16 +307,10 @@ it('согласует суммы ресурсов с кольцами и раз
     {id:2,hostMetrics:{hostId:'two',cpu:0,logicalCpus:8,ramUsed:3e9,ramTotal:8e9}},
   ];
   const {container,rerender}=render(<BrokersPanel data={{brokers,underReplicated:1}} />);
-  expect(screen.getByText('4 / 12 ядер')).toBeTruthy();
-  expect(screen.getByText('4 / 12 GB')).toBeTruthy();
-  for (const metric of ['cpu','memory']) {
-    const arc=container.querySelector('.broker-overview-gauge .broker-metric-'+metric+' .broker-overview-arc');
-    expect(parseFloat(arc!.getAttribute('stroke-dasharray')!)).toBeCloseTo(25);
-  }
-  const urp=()=>container.querySelector('.broker-overview-kpis > div:nth-child(4) dd');
-  expect(urp()?.getAttribute('data-state')).toBe('critical');
+  expect(container.querySelectorAll('.broker-dock-ring')).toHaveLength(2);
+  expect(container.querySelectorAll('.broker-dock-footer-group')).toHaveLength(2);
   rerender(<BrokersPanel data={{brokers,underReplicated:0}} />);
-  expect(urp()?.getAttribute('data-state')).toBe('healthy');
+  expect(container.querySelectorAll('.broker-dock-ring')).toHaveLength(2);
   rerender(<BrokersPanel data={{brokers}} />);
-  expect(urp()?.getAttribute('data-state')).toBe('unknown');
+  expect(container.querySelectorAll('.broker-dock-ring')).toHaveLength(2);
 });

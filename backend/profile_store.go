@@ -217,7 +217,7 @@ func (api *profileAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		sendJSONError(w, "Адреса Kafka не разрешены серверной политикой", 403)
 		return
 	}
-	if _, err := buildKafkaConfig(req.Config); err != nil {
+	if err := kafkaProfileValidator.ValidateProfile(req.Config); err != nil {
 		sendJSONError(w, "Некорректная конфигурация Kafka", 400)
 		return
 	}

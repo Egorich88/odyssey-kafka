@@ -42,12 +42,9 @@ import (
 	"log"
 	"net/http"
 	"strings"
-
-	"github.com/IBM/sarama"
 )
 
 // Подставной клиент в тестах исключает реальные подключения к Kafka.
-var newTopicsAdminClient = createAdminClient
 
 func topicsRouter(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
@@ -154,7 +151,7 @@ func getTopicsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
 	bootstrap := getProfileKeyFromRequest(r)
-	admin, err := newTopicsAdminClient(bootstrap)
+	admin, err := topicAdministration.OpenTopicAdmin(bootstrap)
 	if err != nil {
 		log.Printf("[getTopicsHandler] AdminClient error: %v", err)
 		sendJSONError(w, "Failed to connect to Kafka: "+err.Error(), http.StatusInternalServerError)
@@ -162,21 +159,13 @@ func getTopicsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	defer admin.Close()
 
-	topicsMap, err := admin.ListTopics()
+	result, err := admin.List()
 	if err != nil {
 		log.Printf("[getTopicsHandler] ListTopics error: %v", err)
 		sendJSONError(w, "Failed to list topics: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	result := make([]TopicMetadata, 0, len(topicsMap))
-	for name, metadata := range topicsMap {
-		result = append(result, TopicMetadata{
-			Name:              name,
-			Partitions:        metadata.NumPartitions,
-			ReplicationFactor: metadata.ReplicationFactor,
-		})
-	}
 	_ = json.NewEncoder(w).Encode(TopicsResponse{Topics: result})
 }
 
@@ -223,7 +212,7 @@ func createTopicHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	bootstrap := getProfileKeyFromRequest(r)
-	admin, err := newTopicsAdminClient(bootstrap)
+	admin, err := topicAdministration.OpenTopicAdmin(bootstrap)
 	if err != nil {
 		log.Printf("[createTopicHandler] AdminClient error: %v", err)
 		sendJSONError(w, "Failed to connect to Kafka: "+err.Error(), http.StatusInternalServerError)
@@ -231,20 +220,8 @@ func createTopicHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	defer admin.Close()
 
-	topicDetail := &sarama.TopicDetail{
-		NumPartitions:     partitions,
-		ReplicationFactor: replication,
-	}
-	if len(req.Configs) > 0 {
-		configMap := make(map[string]*string)
-		for key, value := range req.Configs {
-			v := value
-			configMap[key] = &v
-		}
-		topicDetail.ConfigEntries = configMap
-	}
-
-	if err := admin.CreateTopic(req.Topic, topicDetail, false); err != nil {
+	req.Partitions, req.Replication = partitions, replication
+	if err := admin.Create(req); err != nil {
 		log.Printf("[createTopicHandler] CreateTopic error: %v", err)
 		sendJSONError(w, "Failed to create topic: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -276,7 +253,7 @@ func deleteTopicHandler(w http.ResponseWriter, r *http.Request) {
 	bootstrap := getProfileKeyFromRequest(r)
 	log.Printf("[deleteTopicHandler] Deleting topic: %s, bootstrap: %s", topic, bootstrap)
 
-	admin, err := newTopicsAdminClient(bootstrap)
+	admin, err := topicAdministration.OpenTopicAdmin(bootstrap)
 	if err != nil {
 		log.Printf("[deleteTopicHandler] AdminClient error: %v", err)
 		sendJSONError(w, "Failed to connect to Kafka: "+err.Error(), http.StatusInternalServerError)
@@ -306,7 +283,7 @@ func getTopicDetailHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	bootstrap := getProfileKeyFromRequest(r)
-	admin, err := newTopicsAdminClient(bootstrap)
+	admin, err := topicAdministration.OpenTopicAdmin(bootstrap)
 	if err != nil {
 		log.Printf("[getTopicDetailHandler] AdminClient error: %v", err)
 		sendJSONError(w, "Failed to connect to Kafka: "+err.Error(), http.StatusInternalServerError)
@@ -314,55 +291,14 @@ func getTopicDetailHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	defer admin.Close()
 
-	metadata, err := admin.DescribeTopics([]string{topic})
+	response, err := admin.Detail(topic)
 	if err != nil {
-		log.Printf("[getTopicDetailHandler] DescribeTopics error: %v", err)
-		sendJSONError(w, "Failed to describe topic: "+err.Error(), http.StatusInternalServerError)
+		sendJSONError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if len(metadata) == 0 {
+	if response == nil {
 		sendJSONError(w, "Topic not found", http.StatusNotFound)
 		return
-	}
-
-	topicMeta := metadata[0]
-	if topicMeta.Err != sarama.ErrNoError {
-		sendJSONError(w, topicMeta.Err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	partitions := make([]PartitionInfo, 0, len(topicMeta.Partitions))
-	for _, p := range topicMeta.Partitions {
-		partitions = append(partitions, PartitionInfo{
-			ID:       p.ID,
-			Leader:   p.Leader,
-			Replicas: p.Replicas,
-			Isr:      p.Isr,
-		})
-	}
-
-	replicationFactor := int16(1)
-	if len(topicMeta.Partitions) > 0 {
-		replicationFactor = int16(len(topicMeta.Partitions[0].Replicas))
-	}
-
-	configs := make(map[string]string)
-	cfgResource := sarama.ConfigResource{Type: sarama.TopicResource, Name: topic}
-	resp, err := admin.DescribeConfig(cfgResource)
-	if err != nil {
-		log.Printf("[getTopicDetailHandler] DescribeConfig error for topic %s: %v", topic, err)
-	} else {
-		for _, entry := range resp {
-			configs[entry.Name] = entry.Value
-		}
-		log.Printf("[getTopicDetailHandler] Loaded %d config entries for topic %s", len(configs), topic)
-	}
-
-	response := TopicDetailResponse{
-		Name:              topic,
-		Partitions:        partitions,
-		ReplicationFactor: replicationFactor,
-		Configs:           configs,
 	}
 	_ = json.NewEncoder(w).Encode(response)
 }
@@ -405,7 +341,7 @@ func updateTopicConfigHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	bootstrap := getProfileKeyFromRequest(r)
-	admin, err := newTopicsAdminClient(bootstrap)
+	admin, err := topicAdministration.OpenTopicAdmin(bootstrap)
 	if err != nil {
 		log.Printf("[updateTopicConfigHandler] AdminClient error: %v", err)
 		sendJSONError(w, "Failed to connect to Kafka: "+err.Error(), http.StatusInternalServerError)
@@ -418,10 +354,11 @@ func updateTopicConfigHandler(w http.ResponseWriter, r *http.Request) {
 		v := value
 		configs[key] = &v
 	}
-	if err = admin.AlterConfig(sarama.TopicResource, topic, configs, false); err != nil {
+	if err = admin.UpdateConfig(topic, configs); err != nil {
 		log.Printf("[updateTopicConfigHandler] AlterConfig error: %v", err)
 		sendJSONError(w, "Failed to update config: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	topicConfigSnapshots.invalidate(bootstrap)
 	_ = json.NewEncoder(w).Encode(map[string]bool{"success": true})
 }

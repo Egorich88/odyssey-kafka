@@ -36,6 +36,7 @@ terraform/.terraform.lock.hcl
 
 kubectl
 kafka-backend
+backend/backend
 #https
 tls.key
 tls.crt

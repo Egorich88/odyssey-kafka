@@ -29,7 +29,9 @@
 .throughput-chart {
     flex: 1;
     min-width: 0;
+    position: relative;
 }
+.throughput-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-secondary); pointer-events: none; }
 
 /* ============================================================
    2. ТЕКУЩИЕ ЗНАЧЕНИЯ В ЗАГОЛОВКЕ

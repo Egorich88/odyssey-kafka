@@ -68,13 +68,13 @@
 }
 
 .dashboard-row-status {
-  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
   align-items: stretch;
   grid-auto-rows: 1fr;
 }
 
 .dashboard-row-top {
-  grid-template-columns: minmax(0, .6fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
 }
 
 .dashboard-row-main {

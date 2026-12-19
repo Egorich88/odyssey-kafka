@@ -23,8 +23,6 @@ import (
 	"net/http"
 	"sync"
 	"time"
-
-	"github.com/IBM/sarama"
 )
 
 // =============================================================================
@@ -244,10 +242,7 @@ func (tc *ThroughputCollector) collect() {
 // - map[TopicPartitionKey]int64 – текущие latest offsets (входящие)
 // - map[group]map[TopicPartitionKey]int64 – текущие committed offsets (исходящие)
 func (tc *ThroughputCollector) fetchDetailedMetrics() (map[TopicPartitionKey]int64, map[string]map[TopicPartitionKey]int64, error) {
-	config := kafkaConfigForProfile(tc.bootstrap)
-	config.Version = sarama.V2_8_0_0
-
-	client, err := sarama.NewClient(kafkaProfileBrokers(tc.bootstrap), config)
+	client, err := topicReaders.OpenTopics(tc.bootstrap)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -268,7 +263,7 @@ func (tc *ThroughputCollector) fetchDetailedMetrics() (map[TopicPartitionKey]int
 			continue
 		}
 		for _, p := range partitions {
-			latest, err := client.GetOffset(topic, p, sarama.OffsetNewest)
+			latest, err := client.EndOffset(topic, p)
 			if err != nil {
 				continue
 			}
@@ -277,7 +272,7 @@ func (tc *ThroughputCollector) fetchDetailedMetrics() (map[TopicPartitionKey]int
 	}
 
 	// ----- 2. Собираем committed offsets (по группам) -----
-	admin, err := createAdminClient(tc.bootstrap)
+	admin, err := groupMetricsProvider.OpenGroupMetrics(tc.bootstrap)
 	if err != nil {
 		return messages, nil, err
 	}
@@ -290,15 +285,15 @@ func (tc *ThroughputCollector) fetchDetailedMetrics() (map[TopicPartitionKey]int
 
 	consumed := make(map[string]map[TopicPartitionKey]int64)
 	for groupName := range groupsMap {
-		offsets, err := admin.ListConsumerGroupOffsets(groupName, nil)
+		offsets, err := admin.Offsets(groupName)
 		if err != nil {
 			continue
 		}
 		groupMap := make(map[TopicPartitionKey]int64)
-		for topic, partitions := range offsets.Blocks {
+		for topic, partitions := range offsets {
 			for partition, block := range partitions {
 				key := TopicPartitionKey{Topic: topic, Partition: partition}
-				groupMap[key] = block.Offset
+				groupMap[key] = block
 			}
 		}
 		if len(groupMap) > 0 {

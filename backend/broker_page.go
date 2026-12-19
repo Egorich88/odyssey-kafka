@@ -5,8 +5,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-
-	"github.com/IBM/sarama"
 )
 
 const maxBrokerAssignments = 10000
@@ -52,39 +50,18 @@ func getBrokerConfigHandler(w http.ResponseWriter, r *http.Request) {
 		sendJSONError(w, "Invalid broker ID", http.StatusBadRequest)
 		return
 	}
-	admin, err := newTopicsAdminClient(profile)
+	values, err := brokerConfigProvider.BrokerConfig(profile, id)
 	if err != nil {
 		sendJSONError(w, "Broker configuration unavailable", http.StatusBadGateway)
 		return
 	}
-	defer admin.Close()
-	entries, err := admin.DescribeConfig(sarama.ConfigResource{
-		Type: sarama.BrokerResource, Name: strconv.FormatInt(id, 10), ConfigNames: publicBrokerConfig,
-	})
-	if err != nil {
-		sendJSONError(w, "Broker configuration unavailable", http.StatusBadGateway)
-		return
-	}
-	values := filterBrokerConfig(entries)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(values)
 }
 
-func filterBrokerConfig(entries []sarama.ConfigEntry) map[string]string {
-	values := make(map[string]string)
-	for _, entry := range entries {
-		if entry.Sensitive {
-			continue
-		}
-		for _, name := range publicBrokerConfig {
-			if entry.Name == name {
-				if _, err := strconv.ParseInt(entry.Value, 10, 64); err == nil {
-					values[name] = entry.Value
-				}
-				break
-			}
-		}
-	}
-	return values
+type BrokerConfigProvider interface {
+	BrokerConfig(string, int64) (map[string]string, error)
 }
+
+var brokerConfigProvider BrokerConfigProvider = SaramaProvider{}

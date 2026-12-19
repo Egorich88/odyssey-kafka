@@ -2,12 +2,9 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
 	"net/http"
 	"strconv"
 	"strings"
-
-	"github.com/IBM/sarama"
 )
 
 type selectedKafkaProfile struct{}
@@ -36,33 +33,6 @@ func kafkaProfileBrokers(key string) []string {
 		return nil
 	}
 	return parseBootstrapServers(cfg.Bootstrap)
-}
-
-func kafkaConfigForProfile(key string) *sarama.Config {
-	cfg, _ := kafkaConfigAndRevision(key)
-	return cfg
-}
-
-func kafkaConfigAndRevision(key string) (*sarama.Config, uint64) {
-	cfg, revision := kafkaAuthProfileSnapshot(key)
-	var config *sarama.Config
-	if revision != 0 {
-		config, _ = buildKafkaConfig(cfg)
-	}
-	if config == nil {
-		revision = 0
-		config = sarama.NewConfig()
-		config.Net.TLS.Enable = true
-		config.Net.TLS.Config = &tls.Config{MinVersion: tls.VersionTLS12}
-		config.Net.SASL.Enable = true
-	}
-	config.Net.Proxy.Enable = true
-	if revision == 0 {
-		config.Net.Proxy.Dialer = (*kafkaAddressPolicy)(nil)
-	} else {
-		config.Net.Proxy.Dialer = activeKafkaPolicy
-	}
-	return config, revision
 }
 
 func requiresKafkaProfile(path string) bool {

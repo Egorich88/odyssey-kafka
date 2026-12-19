@@ -85,10 +85,7 @@ export default function ThroughputPanel({ data, hoverTime, onHoverTime, jmx=fals
     setShowOutgoing(true);
   };
 
-  // Данные для отображения (если нет данных - подставляем заглушку с 0)
-  const chartData = (!data || data.length === 0)
-    ? [{ time: odysseyI18n.t('interface.noData'), timestamp: 0, incoming: 0, outgoing: 0 }]
-    : data;
+  const chartData = data ?? [];
 
   const hasData = data && data.length > 0;
 
@@ -108,7 +105,7 @@ export default function ThroughputPanel({ data, hoverTime, onHoverTime, jmx=fals
           <div className="throughput-current-values">
           {jmx && <span className="throughput-coverage" data-partial={totalBrokers > 0 && (latestPoint?.covered ?? 0) < totalBrokers}
             title={odysseyI18n.t('jmx.throughputCoverageHint')}>
-            JMX · {latestPoint?.covered ?? 0}/{totalBrokers ?? '—'} {odysseyI18n.t('jmx.coverageBrokers')}
+            JMX · {latestPoint?.covered ?? '—'}/{totalBrokers ?? '—'} {odysseyI18n.t('jmx.coverageBrokers')}
           </span>}
           <span className="incoming-value"> {odysseyI18n.t('interface.incoming')} {latestPoint?.incoming?.toFixed(1) ?? '—'} {jmx?'B/s':'msg/s'}
           </span>
@@ -120,6 +117,7 @@ export default function ThroughputPanel({ data, hoverTime, onHoverTime, jmx=fals
       </div>
 
       <div className="panel-body throughput-chart">
+        {!hasData && <div className="throughput-empty">{odysseyI18n.t('interface.noData')}</div>}
         <ResponsiveContainer width="100%" height="100%">
           <LineChart
                 onMouseMove={(state) => cursorTime(state, onHoverTime)}

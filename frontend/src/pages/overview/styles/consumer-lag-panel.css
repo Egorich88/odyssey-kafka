@@ -31,6 +31,8 @@
 .consumer-lag-header {
     padding: 9px 14px 7px !important;
 }
+.consumer-lag-header-values { display: flex; align-items: center; gap: 12px; white-space: nowrap; color: var(--text-secondary); font-size: 11px; }
+.consumer-lag-header-values strong { color: var(--text-primary); font-size: 12px; }
 
 .consumer-lag-heading {
     display: flex;

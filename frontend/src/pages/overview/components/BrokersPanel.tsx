@@ -18,7 +18,7 @@ import { brokerDisk, formatDiskGB, summarizeHostMetrics } from '../../brokers/ho
 import type { BrokerHostMetrics } from '../../brokers/types';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FiAlertTriangle, FiGitBranch, FiLayers, FiUsers, FiTrendingUp } from 'react-icons/fi';
+import { FiAlertTriangle, FiGitBranch, FiLayers, FiUsers, FiTrendingUp, FiShield } from 'react-icons/fi';
 import { LuChartNoAxesColumnIncreasing, LuCrown } from 'react-icons/lu';
 import PanelInfo from '../../../components/common/PanelInfo';
 import OdysseyTooltip from '../../../components/common/OdysseyTooltip';
@@ -126,6 +126,26 @@ export default function BrokersPanel({ data, loading = false }: BrokersPanelProp
       : controllerRole(broker.id, data) === 'standby' ? 2 : 3;
     return rank(a.broker) - rank(b.broker) || a.broker.id - b.broker.id;
   });
+  const dockRows = [...rows].sort((a, b) => {
+    const priority = (broker: Broker) => controllerRole(broker.id, data) === 'active' ? 0
+      : controllerRole(broker.id, data) === 'standby' ? 1 : 2;
+    return priority(a.broker) - priority(b.broker) || a.broker.id - b.broker.id;
+  });
+  const centerSlot = Math.floor((dockRows.length - 1) / 2);
+  const dockSlots = [centerSlot, ...Array.from({ length: dockRows.length - 1 }, (_, index) =>
+    index % 2 === 0 ? centerSlot + Math.floor(index / 2) + 1 : centerSlot - Math.ceil(index / 2))]
+    .filter(slot => slot >= 0 && slot < dockRows.length);
+  const dockOrder = dockRows.map((row, index) => ({ ...row, slot: dockSlots[index] }))
+    .sort((a, b) => a.slot - b.slot);
+  const dockAverage = (values: Array<number | null>) => {
+    const known = values.filter((value): value is number => value !== null && Number.isFinite(value));
+    return known.length ? known.reduce((sum, value) => sum + value, 0) / known.length : null;
+  };
+  const dockAverages = {
+    cpu: dockAverage(rows.map(({ broker }) => hasValue(broker.cpu) ? broker.cpu : null)),
+    memory: dockAverage(rows.map(({ broker }) => hasValue(broker.memory) && hasValue(broker.memoryTotal) && broker.memoryTotal > 0 ? broker.memory / broker.memoryTotal * 100 : null)),
+    disk: dockAverage(rows.map(({ disk }) => disk ? disk.used / disk.total * 100 : null)),
+  };
   const diskText = (disk: { used: number; total: number } | null) => disk
     ? formatDiskGB(disk.used, format) + ' / ' + formatDiskGB(disk.total, format) + ' GB'
     : unavailable;
@@ -163,7 +183,7 @@ export default function BrokersPanel({ data, loading = false }: BrokersPanelProp
   ];
 
   return (
-    <section className="dashboard-panel brokers-overview-panel"
+    <section className={`dashboard-panel brokers-overview-panel ${expanded ? 'is-panel-fullscreen' : brokers.length > 1 ? 'has-broker-dock' : ''}`}
       role={expanded ? 'dialog' : undefined} aria-modal={expanded || undefined}
       aria-label={expanded ? t('brokerDetails.title') : t('brokers')} onKeyDown={trapFocus}>
       {expanded ? (
@@ -177,10 +197,48 @@ export default function BrokersPanel({ data, loading = false }: BrokersPanelProp
           <span>{t('brokers')}</span>
           <PanelInfo title={t('brokers')} description={panelDescription} tooltipClassName="broker-overview-tooltip" />
         </div>
+        {brokers.length > 1 && <span className="broker-dock-online">{t('brokerOverview.onlineRatio', { online: brokers.filter(broker => statusOf(broker) === 'online').length, total: brokers.length })}</span>}
       </div>
       {loading || !brokers.length ? (
         <p className="cluster-broker-empty" role="status">{label(loading ? 'loading' : 'empty')}</p>
       ) : (
+        brokers.length > 1 ? <div className="broker-dock"><div className="broker-dock-list" role="list" aria-label={t('brokers')}>
+          {dockOrder.map(({ broker, disk }) => {
+            const role = controllerRole(broker.id, data);
+            const memory = hasValue(broker.memory) && hasValue(broker.memoryTotal) && broker.memoryTotal > 0
+              ? broker.memory / broker.memoryTotal * 100 : null;
+            const diskPercent = disk ? disk.used / disk.total * 100 : null;
+            return <div className={`broker-dock-item ${role === 'active' ? 'is-controller' : ''}`} role="listitem" tabIndex={0} key={broker.id}
+              data-tooltip-id={metricTooltipId}
+              data-tooltip-content={[broker.address, `${label('cpu')}: ${percent(broker.cpu ?? null)}`, `${label('memory')}: ${memory === null ? unavailable : volume(broker.memory!, broker.memoryTotal!)}`, `${label('disk')}: ${diskText(disk)}`].filter(Boolean).join('\n')}>
+              <div className="broker-dock-ring"><svg viewBox="0 0 100 100" aria-hidden="true">
+                <BrokerResourceRing metric="cpu" value={hasValue(broker.cpu) ? broker.cpu : null} center={50} radius={42} strokeWidth={7} openArc />
+                <BrokerResourceRing metric="memory" value={memory} center={50} radius={32} strokeWidth={7} openArc />
+                <BrokerResourceRing metric="disk" value={diskPercent} center={50} radius={22} strokeWidth={7} openArc />
+              </svg><strong>{i18n.language.startsWith('ru') ? 'Б' : 'B'}{broker.id}</strong></div>
+              <span className={`broker-dock-role ${role === 'standby' ? 'is-standby' : statusOf(broker) === 'online' ? 'is-online' : ''}`}>{role === 'active' ? <LuCrown aria-hidden="true" /> : role === 'standby' ? <FiShield aria-hidden="true" /> : <span className="broker-dock-status-dot" aria-hidden="true" />}{role === 'active' ? label('controller') : role === 'standby' ? label('standbyController') : label(statusOf(broker))}</span>
+              {[['cpu', broker.cpu ?? null], ['memory', memory], ['disk', diskPercent]].map(([key, value]) =>
+                <span className="broker-dock-metric" key={key}><span>{label(String(key))}</span><b>{percent(value as number | null)}</b></span>)}
+            </div>;
+          })}</div>
+          <div className="broker-dock-footer">
+            <div className="broker-dock-footer-group">
+              <strong className="broker-dock-footer-title"><FiTrendingUp aria-hidden="true" />{label('averageLoad')}</strong>
+              <div className="broker-dock-footer-values">
+                {Object.entries(dockAverages).map(([key, value]) => <span key={key} className={'broker-dock-chip broker-metric-' + key}>{label(key)} <b>{percent(value)}</b></span>)}
+              </div>
+            </div>
+            <div className="broker-dock-footer-group">
+              <strong className="broker-dock-footer-title"><LuChartNoAxesColumnIncreasing aria-hidden="true" />{label('maxCpuLoad')}</strong>
+              <div className="broker-dock-footer-values">
+                <span className="broker-dock-chip is-broker">{peak ? `${i18n.language.startsWith('ru') ? 'Б' : 'B'}${peak.id}` : unavailable}</span>
+                <span className="broker-dock-chip broker-metric-cpu">{label('cpu')} <b>{peak ? percent(peak.cpu) : unavailable}</b></span>
+                <span className="broker-dock-chip broker-metric-memory">{label('memory')} <b>{peakBroker && hasValue(peakBroker.broker.memory) && hasValue(peakBroker.broker.memoryTotal) && peakBroker.broker.memoryTotal > 0 ? percent(peakBroker.broker.memory / peakBroker.broker.memoryTotal * 100) : unavailable}</b></span>
+                <span className="broker-dock-chip broker-metric-disk">{label('disk')} <b>{peakBroker?.disk ? percent(peakBroker.disk.used / peakBroker.disk.total * 100) : unavailable}</b></span>
+              </div>
+            </div>
+          </div>
+        </div> :
         <div className="broker-overview-content">
           <div className="broker-overview-resources">
             <div className="broker-overview-gauge">
@@ -255,7 +313,7 @@ export default function BrokersPanel({ data, loading = false }: BrokersPanelProp
         </div>
       )}
       </>}
-      {!expanded && (
+      {!expanded && brokers.length <= 1 && (
         <div className="broker-overview-footer">
           <dl className="broker-overview-kpis">
             {summary.map(({ key, icon: Icon, value }) => (

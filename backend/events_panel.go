@@ -23,8 +23,6 @@ import (
 	"net/http"
 	"sync"
 	"time"
-
-	"github.com/IBM/sarama"
 )
 
 // =============================================================================
@@ -179,18 +177,7 @@ func (ec *EventCollector) Stop() {
 }
 
 func (ec *EventCollector) getControllerAddress() string {
-	config := kafkaConfigForProfile(ec.bootstrap)
-	config.Version = sarama.V2_8_0_0
-	client, err := sarama.NewClient(kafkaProfileBrokers(ec.bootstrap), config)
-	if err != nil {
-		return "controller"
-	}
-	defer client.Close()
-	controller, err := client.Controller()
-	if err != nil {
-		return "controller"
-	}
-	return controller.Addr()
+	return eventMetadata.ControllerAddress(ec.bootstrap)
 }
 
 func (ec *EventCollector) addEvent(timeStr string, level EventLevel, source, key, format string, args ...any) {
@@ -379,7 +366,7 @@ func (ec *EventCollector) collect() {
 
 			if delta == 0 && prev > 0 {
 				if ec.hadTraffic[topic] && !ec.zeroSpeedNotified[topic] {
-					ec.addEvent(timeStr, WARN, source, "trafficStopped", "Скорость записи в топик %s упала до нуля", topic)
+					ec.addEvent(timeStr, INFO, source, "trafficStopped", "Скорость записи в топик %s упала до нуля", topic)
 					ec.zeroSpeedNotified[topic] = true
 				}
 			} else if delta > 0 && ec.zeroSpeedNotified[topic] {
@@ -478,9 +465,7 @@ func (ec *EventCollector) collect() {
 }
 
 func (ec *EventCollector) getTopicPartitions(topic string) int32 {
-	config := kafkaConfigForProfile(ec.bootstrap)
-	config.Version = sarama.V2_8_0_0
-	client, err := sarama.NewClient(kafkaProfileBrokers(ec.bootstrap), config)
+	client, err := topicReaders.OpenTopics(ec.bootstrap)
 	if err != nil {
 		return 0
 	}
@@ -518,21 +503,19 @@ func (ec *EventCollector) observeBrokerStatuses(timeStr string, revision uint64,
 }
 
 func (ec *EventCollector) fetchConsumerLags(timeStr string) (map[string]int64, error) {
-	admin, adminClient, revision, err := newBrokerStatusAdmin(ec.bootstrap, false)
+	admin, revision, err := brokerObservationProvider.OpenObservation(ec.bootstrap, false)
 	if err != nil {
 		return nil, err
 	}
 	defer admin.Close()
 
-	config := kafkaConfigForProfile(ec.bootstrap)
-	config.Version = sarama.V2_8_0_0
-	client, err := sarama.NewClient(kafkaProfileBrokers(ec.bootstrap), config)
+	client, err := topicReaders.OpenTopics(ec.bootstrap)
 	if err != nil {
 		return nil, err
 	}
 	defer client.Close()
 
-	groupsMap, statuses, err := listObservedGroups(adminClient)
+	groupsMap, statuses, err := admin.Groups()
 	_, currentRevision := kafkaAuthProfileSnapshot(ec.bootstrap)
 	if revision == currentRevision {
 		ec.observeBrokerStatuses(timeStr, revision, statuses)
@@ -543,18 +526,18 @@ func (ec *EventCollector) fetchConsumerLags(timeStr string) (map[string]int64, e
 
 	result := make(map[string]int64)
 	for groupName := range groupsMap {
-		offsets, err := admin.ListConsumerGroupOffsets(groupName, nil)
+		offsets, err := admin.Offsets(groupName)
 		if err != nil {
 			continue
 		}
 		var totalLag int64
-		for topic, partitions := range offsets.Blocks {
+		for topic, partitions := range offsets {
 			for partition, block := range partitions {
-				latestOffset, err := client.GetOffset(topic, partition, sarama.OffsetNewest)
+				latestOffset, err := client.EndOffset(topic, partition)
 				if err != nil {
 					continue
 				}
-				lag := latestOffset - block.Offset
+				lag := latestOffset - block
 				if lag > 0 {
 					totalLag += lag
 				}
@@ -566,9 +549,7 @@ func (ec *EventCollector) fetchConsumerLags(timeStr string) (map[string]int64, e
 }
 
 func (ec *EventCollector) fetchTopicOffsets() (map[string]int64, error) {
-	config := kafkaConfigForProfile(ec.bootstrap)
-	config.Version = sarama.V2_8_0_0
-	client, err := sarama.NewClient(kafkaProfileBrokers(ec.bootstrap), config)
+	client, err := topicReaders.OpenTopics(ec.bootstrap)
 	if err != nil {
 		return nil, err
 	}
@@ -586,7 +567,7 @@ func (ec *EventCollector) fetchTopicOffsets() (map[string]int64, error) {
 		}
 		var sum int64
 		for _, p := range partitions {
-			latest, err := client.GetOffset(topic, p, sarama.OffsetNewest)
+			latest, err := client.EndOffset(topic, p)
 			if err != nil {
 				continue
 			}
@@ -598,50 +579,11 @@ func (ec *EventCollector) fetchTopicOffsets() (map[string]int64, error) {
 }
 
 func (ec *EventCollector) fetchTopicMetadata() (map[string]int16, error) {
-	admin, err := createAdminClient(ec.bootstrap)
-	if err != nil {
-		return nil, err
-	}
-	defer admin.Close()
-
-	topicsMap, err := admin.ListTopics()
-	if err != nil {
-		return nil, err
-	}
-	result := make(map[string]int16)
-	for name, metadata := range topicsMap {
-		result[name] = metadata.ReplicationFactor
-	}
-	return result, nil
+	return eventMetadata.TopicReplication(ec.bootstrap)
 }
 
 func (ec *EventCollector) fetchTopicConfigs() (map[string]map[string]string, error) {
-	admin, err := createAdminClient(ec.bootstrap)
-	if err != nil {
-		return nil, err
-	}
-	defer admin.Close()
-
-	topics, err := admin.ListTopics()
-	if err != nil {
-		return nil, err
-	}
-	result := make(map[string]map[string]string)
-	for topic := range topics {
-		cfgResource := sarama.ConfigResource{Type: sarama.TopicResource, Name: topic}
-		resp, err := admin.DescribeConfig(cfgResource)
-		if err != nil {
-			continue
-		}
-		cfgMap := make(map[string]string)
-		for _, entry := range resp {
-			cfgMap[entry.Name] = entry.Value
-		}
-		if len(cfgMap) > 0 {
-			result[topic] = cfgMap
-		}
-	}
-	return result, nil
+	return eventMetadata.TopicConfigs(ec.bootstrap)
 }
 
 func (ec *EventCollector) GetEvents() []DashboardEvent {

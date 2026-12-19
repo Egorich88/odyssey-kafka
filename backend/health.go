@@ -46,9 +46,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
-
-	"github.com/IBM/sarama"
 )
 
 // ClusterHealthResponse представляет ответ API с результатом проверки.
@@ -94,27 +91,8 @@ func getClusterHealthHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Health-check должен подтвердить не только TCP-соединение, но и ответ Kafka Admin API.
-	config := kafkaConfigForProfile(bootstrap)
-	config.Version = sarama.V2_8_0_0
-	config.Net.DialTimeout = 5 * time.Second
-	config.Net.ReadTimeout = 4 * time.Second
-	config.Net.WriteTimeout = 4 * time.Second
-
-	client, err := sarama.NewClient(brokers, config)
-	if err != nil {
-		// Не удалось подключиться — кластер недоступен
-		response := KafkaConnectionHealthResponse{
-			Status: "disconnected",
-			Error:  err.Error(),
-		}
-		_ = json.NewEncoder(w).Encode(response)
-		return
-	}
-	defer client.Close()
-
-	// Проверяем реальный ответ Kafka, а не только успешное создание клиента.
-	if _, err := client.Topics(); err != nil {
-		_ = json.NewEncoder(w).Encode(KafkaConnectionHealthResponse{Status: "disconnected", Error: "Kafka не ответила на запрос списка топиков: " + err.Error()})
+	if err := brokerProvider.CheckConnection(bootstrap, brokers); err != nil {
+		_ = json.NewEncoder(w).Encode(KafkaConnectionHealthResponse{Status: "disconnected", Error: err.Error()})
 		return
 	}
 

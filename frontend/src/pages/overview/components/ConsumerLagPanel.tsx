@@ -266,6 +266,8 @@ export default function ConsumerLagPanel({ timeRange = '15m', refreshKey, hoverT
     () => statusFilter === 'ALL' ? rows : rows.filter((row) => row.status === statusFilter),
     [rows, statusFilter]
   );
+  const totalLag = rows.reduce((sum, row) => sum + (Number.isFinite(row.lag) ? row.lag : 0), 0);
+  const maxLag = rows.reduce((max, row) => Math.max(max, Number.isFinite(row.lag) ? row.lag : 0), 0);
 
   if (!currentCluster) return null;
 
@@ -316,11 +318,17 @@ export default function ConsumerLagPanel({ timeRange = '15m', refreshKey, hoverT
             )}
           </div>
         </div>
+        {rows.length > 0 && <div className="consumer-lag-header-values">
+          <span>{odysseyI18n.t('interface.totalLag')}: <strong>{formatLag(totalLag)}</strong></span>
+          <span>{odysseyI18n.t('interface.maxLag')}: <strong>{formatLag(maxLag)}</strong></span>
+        </div>}
 
         <PanelFullscreenButton />
       </div>
 
       <div className="consumer-lag-content">
+        {!loading && rows.length === 0 && allLines.length === 0 ?
+          <div className="consumer-lag-placeholder">{odysseyI18n.t('interface.noGroupOrTopicDataForThisPeriod')}</div> : <>
         <div className="consumer-lag-chart">
           {loading && chartData.length === 0 ? (
             <div className="consumer-lag-placeholder">{odysseyI18n.t('interface.loadingData')}</div>
@@ -460,6 +468,7 @@ export default function ConsumerLagPanel({ timeRange = '15m', refreshKey, hoverT
             )}
           </div>
         </div>
+        </>}
       </div>
     </div>
   );

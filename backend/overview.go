@@ -21,8 +21,6 @@ package main
 import (
 	"encoding/json"
 	"net/http"
-
-	"github.com/IBM/sarama"
 )
 
 // =============================================================================
@@ -84,39 +82,12 @@ func getDashboardMessagesTotalHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
 
-	bootstrap := getProfileKeyFromRequest(r)
-	config := kafkaConfigForProfile(bootstrap)
-	config.Version = sarama.V2_8_0_0
-
-	client, err := sarama.NewClient(kafkaProfileBrokers(bootstrap), config)
+	result, err := dashboardProvider.MessagesTotal(getProfileKeyFromRequest(r))
 	if err != nil {
 		sendJSONError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer client.Close()
-
-	topics, err := client.Topics()
-	if err != nil {
-		sendJSONError(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	var total int64
-	for _, topic := range topics {
-		partitions, err := client.Partitions(topic)
-		if err != nil {
-			continue
-		}
-		for _, p := range partitions {
-			latest, err := client.GetOffset(topic, p, sarama.OffsetNewest)
-			if err != nil {
-				continue
-			}
-			total += latest
-		}
-	}
-
-	_ = json.NewEncoder(w).Encode(DashboardMessagesTotalResponse{Total: total})
+	_ = json.NewEncoder(w).Encode(result)
 }
 
 // getDashboardOverviewHandler возвращает агрегированную информацию о кластере:
@@ -126,80 +97,12 @@ func getDashboardOverviewHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
 
-	bootstrap := getProfileKeyFromRequest(r)
-	config := kafkaConfigForProfile(bootstrap)
-	config.Version = sarama.V2_8_0_0
-
-	client, err := sarama.NewClient(kafkaProfileBrokers(bootstrap), config)
+	result, err := dashboardProvider.Overview(getProfileKeyFromRequest(r))
 	if err != nil {
-		sendJSONError(w, "Ошибка подключения к Kafka: "+err.Error(), http.StatusInternalServerError)
+		sendJSONError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer client.Close()
-
-	// Брокеры
-	brokers := client.Brokers()
-
-	// Контроллер
-	controller, err := client.Controller()
-	if err != nil {
-		sendJSONError(w, "Не удалось получить контроллер кластера", http.StatusInternalServerError)
-		return
-	}
-
-	// Топики и партиции
-	topics, err := client.Topics()
-	if err != nil {
-		sendJSONError(w, "Не удалось получить список топиков", http.StatusInternalServerError)
-		return
-	}
-
-	totalPartitions := 0
-	underReplicated := 0
-
-	for _, topic := range topics {
-		partitions, err := client.Partitions(topic)
-		if err != nil {
-			continue
-		}
-		totalPartitions += len(partitions)
-
-		for _, partitionID := range partitions {
-			replicas, err := client.Replicas(topic, partitionID)
-			if err != nil {
-				continue
-			}
-			isr, err := client.InSyncReplicas(topic, partitionID)
-			if err != nil {
-				continue
-			}
-			// Если размер ISR меньше количества реплик, партиция недореплицирована
-			if len(isr) < len(replicas) {
-				underReplicated++
-			}
-		}
-	}
-
-	// Consumer-группы
-	groupCount := 0
-	admin, groupErr := sarama.NewClusterAdminFromClient(client)
-	if groupErr == nil {
-		var groups map[string]string
-		groups, groupErr = admin.ListConsumerGroups()
-		groupCount = len(groups)
-	}
-
-	response := DashboardOverviewResponse{
-		Brokers:               len(brokers),
-		Topics:                len(topics),
-		Partitions:            totalPartitions,
-		ConsumerGroups:        groupCount,
-		ConsumerGroupsPartial: groupErr != nil,
-		ControllerID:          controller.ID(),
-		UnderReplicated:       underReplicated,
-	}
-
-	_ = json.NewEncoder(w).Encode(response)
+	_ = json.NewEncoder(w).Encode(result)
 }
 
 // getDashboardBrokersHandler возвращает список всех брокеров кластера с указанием,
@@ -208,33 +111,12 @@ func getDashboardBrokersHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
 
-	bootstrap := getProfileKeyFromRequest(r)
-	config := kafkaConfigForProfile(bootstrap)
-	config.Version = sarama.V2_8_0_0
-
-	client, err := sarama.NewClient(kafkaProfileBrokers(bootstrap), config)
+	result, err := dashboardProvider.Brokers(getProfileKeyFromRequest(r))
 	if err != nil {
-		sendJSONError(w, "Ошибка подключения к Kafka: "+err.Error(), http.StatusInternalServerError)
+		sendJSONError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer client.Close()
-
-	controller, err := client.Controller()
-	if err != nil {
-		sendJSONError(w, "Не удалось определить контроллер кластера", http.StatusInternalServerError)
-		return
-	}
-
-	result := make([]DashboardBroker, 0, len(client.Brokers()))
-	for _, broker := range client.Brokers() {
-		result = append(result, DashboardBroker{
-			ID:         broker.ID(),
-			Address:    broker.Addr(),
-			Controller: broker.ID() == controller.ID(),
-		})
-	}
-
-	_ = json.NewEncoder(w).Encode(DashboardBrokersResponse{Brokers: result})
+	_ = json.NewEncoder(w).Encode(result)
 }
 
 // getDashboardConsumerGroupsHandler возвращает список всех consumer-групп
@@ -243,60 +125,12 @@ func getDashboardConsumerGroupsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
 
-	bootstrap := getProfileKeyFromRequest(r)
-	admin, err := createAdminClient(bootstrap)
+	result, err := dashboardProvider.ConsumerGroups(getProfileKeyFromRequest(r))
 	if err != nil {
-		sendJSONError(w, "Ошибка подключения к Kafka: "+err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer admin.Close()
-
-	result, err := listDashboardConsumerGroups(admin)
-	if err != nil {
-		sendJSONError(w, "Не удалось получить список групп потребителей Kafka", http.StatusInternalServerError)
+		sendJSONError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	_ = json.NewEncoder(w).Encode(result)
-}
-
-type dashboardGroupLister interface {
-	ListConsumerGroups() (map[string]string, error)
-	DescribeConsumerGroups([]string) ([]*sarama.GroupDescription, error)
-}
-
-func listDashboardConsumerGroups(admin dashboardGroupLister) (DashboardConsumerGroupsResponse, error) {
-	groupsMap, err := admin.ListConsumerGroups()
-	if err != nil && len(groupsMap) == 0 {
-		return DashboardConsumerGroupsResponse{}, err
-	}
-	groupNames := make([]string, 0, len(groupsMap))
-	for name := range groupsMap {
-		groupNames = append(groupNames, name)
-	}
-	result := DashboardConsumerGroupsResponse{
-		Groups:  make([]DashboardConsumerGroup, 0, len(groupNames)),
-		Partial: err != nil,
-	}
-	states := make(map[string]string, len(groupNames))
-	// При частичном списке возвращаем известные группы без новых запросов к координаторам.
-	if !result.Partial && len(groupNames) > 0 {
-		descriptions, describeErr := admin.DescribeConsumerGroups(groupNames)
-		result.Partial = describeErr != nil
-		for _, group := range descriptions {
-			if group != nil && group.Err == sarama.ErrNoError && group.State != "" {
-				states[group.GroupId] = group.State
-			}
-		}
-	}
-	for _, name := range groupNames {
-		state := states[name]
-		if state == "" {
-			state = "Unknown"
-			result.Partial = true
-		}
-		result.Groups = append(result.Groups, DashboardConsumerGroup{Name: name, State: state})
-	}
-	return result, nil
 }
 
 // getDashboardPartitionsHandler возвращает общее количество партиций во всех топиках.
@@ -304,37 +138,16 @@ func getDashboardPartitionsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
 
-	bootstrap := getProfileKeyFromRequest(r)
-	config := kafkaConfigForProfile(bootstrap)
-	config.Version = sarama.V2_8_0_0
-
-	client, err := sarama.NewClient(kafkaProfileBrokers(bootstrap), config)
+	result, err := dashboardProvider.Partitions(getProfileKeyFromRequest(r))
 	if err != nil {
-		sendJSONError(w, "Ошибка подключения к Kafka: "+err.Error(), http.StatusInternalServerError)
+		sendJSONError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer client.Close()
-
-	topics, err := client.Topics()
-	if err != nil {
-		sendJSONError(w, "Не удалось получить список топиков", http.StatusInternalServerError)
-		return
-	}
-
-	totalPartitions := 0
-	for _, topic := range topics {
-		partitions, err := client.Partitions(topic)
-		if err != nil {
-			continue
-		}
-		totalPartitions += len(partitions)
-	}
-
-	_ = json.NewEncoder(w).Encode(DashboardPartitionsResponse{Total: totalPartitions})
+	_ = json.NewEncoder(w).Encode(result)
 }
 
 // Примечание: в данном файле используются вспомогательные функции:
 // - getProfileKeyFromRequest(r *http.Request) string
-// - createAdminClient(bootstrap string) (sarama.ClusterAdmin, error)
+
 // - sendJSONError(w http.ResponseWriter, message string, code int)
 // Они должны быть определены в другом месте пакета main.

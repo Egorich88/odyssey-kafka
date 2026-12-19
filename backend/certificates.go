@@ -162,13 +162,7 @@ func getCertificatesHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func readRemoteTLSCertificate(endpoint, bootstrap string) (CertificateInfo, bool) {
-	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
-	// Используем CA и клиентский сертификат выбранного профиля без обхода mTLS.
-	if kafkaConfig := kafkaConfigForProfile(bootstrap); kafkaConfig.Net.TLS.Enable && kafkaConfig.Net.TLS.Config != nil {
-		tlsConfig = kafkaConfig.Net.TLS.Config.Clone()
-		tlsConfig.MinVersion = tls.VersionTLS12
-		tlsConfig.InsecureSkipVerify = false
-	}
+	tlsConfig := profileTLS.TLSConfig(bootstrap)
 	connectionRaw, err := activeKafkaPolicy.Dial("tcp", endpoint)
 	if err != nil {
 		return CertificateInfo{}, false

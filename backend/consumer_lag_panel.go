@@ -38,8 +38,6 @@ import (
 	"sort"
 	"sync"
 	"time"
-
-	"github.com/IBM/sarama"
 )
 
 // =============================================================================
@@ -239,16 +237,13 @@ func (lc *LagCollector) fetchConsumerLagsWithTopics() (
 	map[string]map[string]int64,
 	error,
 ) {
-	admin, err := createAdminClient(lc.bootstrap)
+	admin, err := groupMetricsProvider.OpenGroupMetrics(lc.bootstrap)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer admin.Close()
 
-	config := kafkaConfigForProfile(lc.bootstrap)
-	config.Version = sarama.V2_8_0_0
-
-	client, err := sarama.NewClient(kafkaProfileBrokers(lc.bootstrap), config)
+	client, err := topicReaders.OpenTopics(lc.bootstrap)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -263,7 +258,7 @@ func (lc *LagCollector) fetchConsumerLagsWithTopics() (
 	topicsResult := make(map[string]map[string]int64)
 
 	for groupName := range groupsMap {
-		offsets, err := admin.ListConsumerGroupOffsets(groupName, nil)
+		offsets, err := admin.Offsets(groupName)
 		if err != nil {
 			continue
 		}
@@ -271,20 +266,20 @@ func (lc *LagCollector) fetchConsumerLagsWithTopics() (
 		var totalLag int64
 		groupTopics := make(map[string]int64)
 
-		for topic, partitions := range offsets.Blocks {
+		for topic, partitions := range offsets {
 			var topicLag int64
 
 			for partition, block := range partitions {
-				if block == nil || block.Offset < 0 {
+				if block < 0 {
 					continue
 				}
 
-				latestOffset, err := client.GetOffset(topic, partition, sarama.OffsetNewest)
+				latestOffset, err := client.EndOffset(topic, partition)
 				if err != nil {
 					continue
 				}
 
-				lag := latestOffset - block.Offset
+				lag := latestOffset - block
 				if lag > 0 {
 					topicLag += lag
 					totalLag += lag
@@ -331,16 +326,13 @@ func getConsumerLagState(bootstrap string) map[string]consumerLagSnapshot {
 // collectConsumerLagRows получает актуальные state, lag и метаданные
 // Consumer Groups одним проходом по Admin API.
 func collectConsumerLagRows(bootstrap string) ([]ConsumerLagRow, error) {
-	admin, err := createAdminClient(bootstrap)
+	admin, err := groupMetricsProvider.OpenGroupMetrics(bootstrap)
 	if err != nil {
 		return nil, err
 	}
 	defer admin.Close()
 
-	config := kafkaConfigForProfile(bootstrap)
-	config.Version = sarama.V2_8_0_0
-
-	client, err := sarama.NewClient(kafkaProfileBrokers(bootstrap), config)
+	client, err := topicReaders.OpenTopics(bootstrap)
 	if err != nil {
 		return nil, err
 	}
@@ -360,36 +352,35 @@ func collectConsumerLagRows(bootstrap string) ([]ConsumerLagRow, error) {
 	rows := make([]ConsumerLagRow, 0)
 
 	for groupName := range groupsMap {
-		descriptions, err := admin.DescribeConsumerGroups([]string{groupName})
-		if err != nil || len(descriptions) == 0 || descriptions[0] == nil {
+		description, err := admin.Measurement(groupName)
+		if err != nil || description == nil {
 			continue
 		}
 
-		description := descriptions[0]
 		status := normalizeConsumerGroupState(description.State)
-		members := len(description.Members)
+		members := description.Members
 
-		offsets, err := admin.ListConsumerGroupOffsets(groupName, nil)
+		offsets, err := admin.Offsets(groupName)
 		if err != nil {
 			continue
 		}
 
 		topics := make(map[string]int64)
 
-		for topic, partitions := range offsets.Blocks {
+		for topic, partitions := range offsets {
 			var topicLag int64
 
 			for partition, block := range partitions {
-				if block == nil || block.Offset < 0 {
+				if block < 0 {
 					continue
 				}
 
-				endOffset, err := client.GetOffset(topic, partition, sarama.OffsetNewest)
+				endOffset, err := client.EndOffset(topic, partition)
 				if err != nil {
 					continue
 				}
 
-				lag := endOffset - block.Offset
+				lag := endOffset - block
 				if lag > 0 {
 					topicLag += lag
 				}

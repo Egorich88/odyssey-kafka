@@ -107,7 +107,7 @@ export default function HeaderClusterStatus() {
     { key: 'brokerAvailability', value: hasBrokers ? ratio(data?.onlineBrokers, total) : label('notAvailable'), state: !hasBrokers || !count(data?.onlineBrokers) ? 'unknown'
       : data.onlineBrokers === total ? 'healthy' : data?.networkProblems > 0 ? 'critical' : 'unknown' },
     { key: 'replication', value: ratio(data?.isr?.inSync, data?.isr?.total), state: !count(data?.isr?.total) || !count(data?.isr?.inSync) || data.isr.inSync > data.isr.total || (data.isr.total === 0 && data.status !== 'healthy') ? 'unknown'
-      : data.offlinePartitions > 0 ? 'critical' : data.isr.inSync < data.isr.total ? 'warning' : 'healthy' },
+      : data.offlinePartitions > 0 || data.underMinIsr > 0 ? 'critical' : data.isr.inSync < data.isr.total ? 'warning' : 'healthy' },
     { key: 'certificates', value: certificateKnown ? ratio(certificateCounts.valid, certificateTotal) : label('notAvailable'),
       state: !certificateKnown ? 'unknown' : certificateCounts.expired > 0 ? 'critical' : certificateCounts.expiring > 0 ? 'warning'
         : certificateCounts.unknown > 0 ? 'unknown' : 'healthy', note: certificatesStale ? 'staleDetails' : undefined },
@@ -119,12 +119,12 @@ export default function HeaderClusterStatus() {
     { key: 'coordinators', value: label('notAvailable'), state: 'unknown', note: 'coordinatorsUnknown' },
   ];
   const reasons = [
-    ['networkProblems', 'critical'], ['offlinePartitions', 'critical'], ['underReplicated', 'warning'],
+    ['networkProblems', 'critical'], ['offlinePartitions', 'critical'], ['underMinIsr', 'critical'], ['underReplicated', 'warning'],
     ['deadGroups', 'critical'], ['rebalancingGroups', 'warning'], ['emptyGroups', 'warning'],
   ].flatMap(([key, severity]) => count(data?.[key]) && data[key] > 0
     ? [{ key, value: new Intl.NumberFormat(i18n.language).format(data[key]), state: severity as DetailState }] : []);
   // Общие пояснения дополняются по состоянию, без дублирования строк показателей.
-  const contextualHints = ['monitoringOnly', ...(state === 'unknown' ? ['incompleteKafkaData'] : [])];
+  const contextualHints = ['monitoringOnly', ...(count(data?.underMinIsr) && data.underMinIsr > 0 ? ['underMinIsrHint'] : []), ...(data && !count(data.underMinIsr) ? ['underMinIsrUnavailable'] : []), ...(state === 'unknown' ? ['incompleteKafkaData'] : [])];
   const detailIcons = { healthy: FiCheckCircle, warning: FiAlertCircle, critical: FiXCircle, unknown: FiHelpCircle };
 
   return <div className="header-cluster-status" aria-live="polite">

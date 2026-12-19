@@ -120,3 +120,126 @@
 .certificate-spectrum-overview.has-many .certificate-spectrum-bar span { height:20px; }
 .certificate-spectrum-overview.has-many .certificate-spectrum-legend { display:flex; flex-wrap:wrap; gap:3px 10px; }
 .certificate-table-row > span:first-child { white-space:normal; overflow-wrap:anywhere; }
+/* Компактная сводка сохраняет высоту соседней панели. */
+.certificate-panel:not(.is-panel-fullscreen) { height:310px; box-sizing:border-box; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-filters,
+.certificate-panel:not(.is-panel-fullscreen) .certificate-table-wrap { display:none; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-panel-body { display:block; padding:12px 20px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-summary { height:100%; min-width:0; display:grid; grid-template-rows:minmax(0,1fr) auto; gap:10px; padding:0; border:0; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview,
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many { display:flex; align-items:center; justify-content:flex-start; min-width:0; min-height:0; gap:18px; padding:0; border:0; background:none; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-total { flex:0 0 94px; padding:0 0 0 8px; border:0; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-total small { font-size:12px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-total strong,
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many .certificate-spectrum-total strong { font-size:60px; line-height:1; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-bar,
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many .certificate-spectrum-bar { flex:0 1 auto; width:max-content; max-width:calc(100% - 340px); min-width:20px; height:auto; max-height:130px; display:flex; flex-wrap:wrap; align-content:center; gap:4px; overflow:auto; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-bar span,
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many .certificate-spectrum-bar span { flex:0 0 14px; width:14px; height:82px; border-radius:4px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-legend,
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many .certificate-spectrum-legend { flex:0 0 205px; display:grid; grid-template-columns:1fr; gap:7px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-legend > span { display:flex; flex-direction:row; align-items:center; gap:8px; font-size:13px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-legend strong { min-width:32px; font-size:26px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-breakdown { display:flex; align-items:center; gap:0; margin:0; padding:10px 0 0; border:0; border-top:1px solid var(--border-color); background:none; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-types { display:flex; flex:1; justify-content:space-around; gap:0; padding:0; border:0; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-types > div { flex:1; padding-inline:12px; border-inline-end:1px solid var(--border-color); }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-nearest { flex:0 1 190px; padding-inline-start:12px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-summary small { font-size:11px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-types strong,
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-nearest strong { font-size:19px; }
+.certificate-panel.is-panel-fullscreen .certificate-panel-body { display:flex; flex-direction:column; }
+.certificate-panel.is-panel-fullscreen .certificate-spectrum-summary { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); padding:0; border:0; }
+@container certificates-panel (max-width:680px) {
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-panel-body { padding-inline:10px; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview { gap:8px; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-total { flex-basis:60px; padding:0; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-total strong { font-size:40px; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-bar { max-width:calc(100% - 190px); }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-legend { flex-basis:115px; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-legend > span { font-size:10px; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-legend strong { min-width:20px; font-size:18px; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-nearest { flex-basis:120px; }
+}
+/* Типы стоят рядом со спектром, срок действия занимает нижнюю строку. */
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-summary { display:grid; grid-template-columns:minmax(0,1fr) 175px; grid-template-rows:minmax(0,1fr) 44px; column-gap:18px; row-gap:0; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview,
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many { grid-column:1; grid-row:1; gap:16px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-total { flex-basis:100px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-bar,
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many .certificate-spectrum-bar { flex:1 1 0; width:auto; max-width:none; justify-content:flex-start; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-legend,
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many .certificate-spectrum-legend { flex:0 0 165px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-breakdown { display:contents; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-types { grid-column:2; grid-row:1; display:grid; grid-template-columns:1fr; align-content:center; border:0; padding:0; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-types > div { display:grid; grid-template-columns:18px minmax(0,1fr) auto; align-items:center; gap:8px; padding:6px 0; border:0; border-bottom:1px solid var(--border-color); }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-types > div:last-child { border-bottom:0; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-types svg { color:var(--accent-color); font-size:15px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-types strong { text-align:right; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-nearest { grid-column:1 / -1; grid-row:2; display:grid; grid-template-columns:18px 1fr auto; align-items:center; gap:9px; padding:8px 0 0; border:0; border-top:1px solid var(--border-color); }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-nearest svg { color:var(--accent-color); }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-nearest strong { font-size:22px; }
+@container certificates-panel (max-width:680px) {
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-summary { grid-template-columns:minmax(0,1fr) 115px; column-gap:6px; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview { gap:6px; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-total { flex-basis:52px; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-legend { flex-basis:100px; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-types > div { gap:3px; }
+}
+/* В компактной панели число всегда стоит перед спектром. */
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-total { order:-1; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-bar { order:0; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-legend { order:1; }
+/* Сводка в пропорции 65/35: показатели следуют сразу за компактным спектром. */
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview,
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many { gap:12px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-total { flex:0 0 72px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-bar,
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many .certificate-spectrum-bar { flex:0 1 auto; width:max-content; max-width:calc(100% - 255px); }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-legend,
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many .certificate-spectrum-legend { flex:0 0 150px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-legend > span { font-size:14px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-legend strong { font-size:28px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-types { border-inline-start:1px solid var(--border-color); padding-inline-start:14px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-types small { font-size:13px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-types strong { font-size:21px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-nearest { display:flex; justify-content:flex-start; gap:9px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-nearest strong { margin-inline-start:6px; font-size:23px; }
+@container certificates-panel (max-width:680px) {
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview,
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many { gap:5px; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-total { flex-basis:52px; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-bar,
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many .certificate-spectrum-bar { max-width:calc(100% - 160px); }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-legend,
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many .certificate-spectrum-legend { flex-basis:100px; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-types { padding-inline-start:6px; }
+}
+/* На узкой панели состояния переходят под спектр, сохраняя место для всех сегментов. */
+@container certificates-panel (max-width:680px) {
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview,
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many { display:grid; grid-template-columns:52px minmax(0,1fr); grid-template-rows:auto auto; align-content:center; gap:5px; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-total { grid-column:1; grid-row:1; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-bar,
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many .certificate-spectrum-bar { grid-column:2; grid-row:1; width:100%; max-width:none; min-width:0; justify-content:flex-start; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-bar span,
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many .certificate-spectrum-bar span { flex-basis:14px; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-legend,
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many .certificate-spectrum-legend { grid-column:1 / -1; grid-row:2; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px; }
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-legend > span { display:grid; gap:1px; font-size:9px; }
+}
+/* В компактном режиме кнопка раскрытия остаётся в правом краю заголовка. */
+.certificate-panel:not(.is-panel-fullscreen) .certificate-panel-header { flex-wrap:nowrap; align-items:center; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-header-controls { width:auto; flex-wrap:nowrap; margin-left:auto; justify-content:flex-end; }
+/* Финальная настройка расстояний в компактной сводке. */
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-legend { margin-inline-start:12px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-types { align-self:center; min-height:0; height:calc(100% - 24px); }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-types small { font-size:14px; }
+/* В компактной панели число и отдельные сегменты чуть спокойнее по масштабу. */
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-total strong,
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many .certificate-spectrum-total strong { font-size:54px; }
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-bar span,
+.certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many .certificate-spectrum-bar span { flex-basis:12px; width:12px; height:78px; border-radius:3px; }
+@container certificates-panel (max-width:680px) {
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-total strong,
+  .certificate-panel:not(.is-panel-fullscreen) .certificate-spectrum-overview.has-many .certificate-spectrum-total strong { font-size:38px; }
+}

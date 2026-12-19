@@ -92,6 +92,20 @@ export default function EventsPanel({ refreshKey, timeRange = "range=24h", hover
     () => levelFilter === 'ALL' ? events : events.filter((event) => event.level === levelFilter),
     [events, levelFilter]
   );
+  const groupedEvents = useMemo(() => filteredEvents.reduce((result, event) => {
+    const previous = result[result.length - 1];
+    const same = previous && previous.level === event.level && previous.source === event.source &&
+      previous.messageKey === event.messageKey && previous.message === event.message &&
+      JSON.stringify(previous.messageArgs || []) === JSON.stringify(event.messageArgs || []);
+    if (same) previous.repeats = (previous.repeats || 1) + 1;
+    else result.push({ ...event, repeats: 1 });
+    return result;
+  }, []), [filteredEvents]);
+  const levelCounts = useMemo(() => groupedEvents.reduce((counts, event) => {
+    const level = event.level || 'INFO';
+    if (level in counts) counts[level]++;
+    return counts;
+  }, { INFO: 0, WARN: 0, ERROR: 0 }), [groupedEvents]);
 
   return (
     <div className="events-panel">
@@ -105,6 +119,9 @@ export default function EventsPanel({ refreshKey, timeRange = "range=24h", hover
           <span>{odysseyI18n.t('interface.events')}</span>
         </div>
         <div className="events-panel-actions">
+          <div className="events-level-counts" aria-label={odysseyI18n.t('interface.severity')}>
+            {(['INFO', 'WARN', 'ERROR'] as const).map(level => <span key={level} className={getLevelClass(level)}>{level} <strong>{levelCounts[level]}</strong></span>)}
+          </div>
           <div className="events-filter" ref={filterRef}>
             <span>{odysseyI18n.t('interface.severity2')}</span>
             <button
@@ -147,7 +164,7 @@ export default function EventsPanel({ refreshKey, timeRange = "range=24h", hover
           <div>{odysseyI18n.t('interface.source')}</div>
         </div>
 
-        {filteredEvents.map((event, index) => (
+        {groupedEvents.map((event, index) => (
           <div className="events-row" style={hoverTime != null && event.timestamp && Math.abs(Number(event.timestamp) - hoverTime) < 5000 ? { background: "rgba(96,165,250,0.12)" } : undefined} key={`${event.time}-${index}`}>
             <div className="events-cell event-time">{event.timestamp ? formatTimestamp(event.timestamp) : event.time}</div>
 
@@ -155,7 +172,7 @@ export default function EventsPanel({ refreshKey, timeRange = "range=24h", hover
               <span className={`event-level-badge ${getLevelClass(event.level)}`}>{event.level || 'INFO'}</span>
             </div>
             <div className="events-cell event-message">
-              <span className="event-message-text">{event.messageKey ? odysseyI18n.t('clusterEvent.' + event.messageKey, { defaultValue: event.message, ...Object.fromEntries((event.messageArgs || []).map((value, i) => ['v' + i, value])) }) : event.message}</span>
+              <span className="event-message-text">{event.messageKey ? odysseyI18n.t('clusterEvent.' + event.messageKey, { defaultValue: event.message, ...Object.fromEntries((event.messageArgs || []).map((value, i) => ['v' + i, value])) }) : event.message}{event.repeats > 1 ? ` ×${event.repeats}` : ''}</span>
             </div>
 
             <div className="events-cell source">

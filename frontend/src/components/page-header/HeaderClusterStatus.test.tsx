@@ -230,6 +230,22 @@ it('показывает версии из SSH и минимальное вре�
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
+it('показывает Under Min ISR как подтверждённую причину и объясняет недоступные данные', () => {
+  source.cluster = { id: 'a', revision: 1, connectionStatus: 'connected' };
+  source.data = { status: 'critical', brokerCount: 1, onlineBrokers: 1, underMinIsr: 2,
+    isr: { inSync: 1, total: 3 }, brokers: [{ id: 1, online: true }] };
+  const { rerender } = render(<HeaderClusterStatus />);
+  fireEvent.click(screen.getByRole('button'));
+  let popup = screen.getByRole('dialog');
+  expect(within(popup).getByText(ru.headerCluster.underMinIsr).closest('div')?.textContent).toContain('2');
+  expect(within(popup).getByText(ru.headerCluster.underMinIsrHint)).toBeTruthy();
+  source.data = { ...source.data, status: 'unknown', underMinIsr: null };
+  rerender(<HeaderClusterStatus />);
+  popup = screen.getByRole('dialog');
+  expect(within(popup).queryByText(ru.headerCluster.underMinIsr)).toBeNull();
+  expect(within(popup).getByText(ru.headerCluster.underMinIsrUnavailable)).toBeTruthy();
+});
+
 it.each(['ru', 'en'])('не дублирует статус и uptime, ставит причины первыми и сохраняет пояснение мониторинга при полном покрытии (%s)', language => {
   source.language = language;
   const locale = language === 'ru' ? ru : en;

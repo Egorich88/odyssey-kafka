@@ -47,3 +47,43 @@ it('сохраняет снимок A при A → B → A и не примен�
   finishB({ ok: true, json: async () => ({ available: true, certificates: [{ name: 'CA-b' }] }) } as Response);
   await waitFor(() => expect(screen.getByTestId('header').textContent).toContain('CA-a'));
 });
+
+function StateProbe() {
+  const { data, loading, status } = useClusterHealth();
+  return <output data-testid="state">{status}:{String(loading)}:{data?.marker ?? 'empty'}</output>;
+}
+it.each(['error', 'disconnected'])('завершает загрузку при состоянии подключения %s', async connectionStatus => {
+  source.profile = { ...source.profile, connectionStatus };
+  render(<ClusterHealthProvider><StateProbe /></ClusterHealthProvider>);
+  expect(screen.getByTestId('state').textContent).toBe(`${connectionStatus}:false:empty`);
+  expect(axios.get).not.toHaveBeenCalled();
+});
+it('показывает данные после успешного подключения', async () => {
+  vi.mocked(ownerFetch).mockRejectedValue(new Error());
+  vi.mocked(axios.get).mockResolvedValue({ data: { marker: 'a' } });
+  render(<ClusterHealthProvider><StateProbe /></ClusterHealthProvider>);
+  await waitFor(() => expect(screen.getByTestId('state').textContent).toBe('connected:false:a'));
+});
+it.each(['network', 'ECONNABORTED'])('завершает загрузку после ошибки запроса %s и допускает повтор', async code => {
+  vi.mocked(ownerFetch).mockRejectedValue(new Error());
+  vi.mocked(axios.get).mockRejectedValue(Object.assign(new Error(), { code }));
+  const { rerender } = render(<ClusterHealthProvider><StateProbe /></ClusterHealthProvider>);
+  await waitFor(() => expect(screen.getByTestId('state').textContent).toBe('error:false:empty'));
+  expect(axios.get).toHaveBeenCalledWith('/api/overview/health', expect.objectContaining({ timeout: 15000 }));
+  vi.mocked(axios.get).mockResolvedValue({ data: { marker: 'retry' } });
+  source.pulse++;
+  rerender(<ClusterHealthProvider><StateProbe /></ClusterHealthProvider>);
+  await waitFor(() => expect(screen.getByTestId('state').textContent).toBe('connected:false:retry'));
+});
+it('не переносит данные и поздний ответ предыдущего профиля в новый', async () => {
+  vi.mocked(ownerFetch).mockRejectedValue(new Error());
+  let finish!: (value: any) => void;
+  vi.mocked(axios.get).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValue({ data: { marker: 'b' } });
+  const { rerender } = render(<ClusterHealthProvider><StateProbe /></ClusterHealthProvider>);
+  source.profile = { ...source.profile, id: 'b', brokers: 'b.test:9092' };
+  rerender(<ClusterHealthProvider><StateProbe /></ClusterHealthProvider>);
+  await waitFor(() => expect(screen.getByTestId('state').textContent).toBe('connected:false:b'));
+  finish({ data: { marker: 'a' } });
+  await waitFor(() => expect(screen.getByTestId('state').textContent).toBe('connected:false:b'));
+});

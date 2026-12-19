@@ -27,8 +27,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-
-	"github.com/IBM/sarama"
 )
 
 // =============================================================================
@@ -79,36 +77,33 @@ func GetBrokersHandler(w http.ResponseWriter, r *http.Request) {
 	// Получаем реальную версию Kafka с логированием
 	kafkaVersion := getRealKafkaVersionWithLog(bootstrap)
 
-	config, revision := kafkaConfigAndRevision(bootstrap)
-	config.Version = sarama.V2_8_0_0
-
-	client, err := sarama.NewClient(kafkaProfileBrokers(bootstrap), config)
+	client, revision, err := brokerMetadataProvider.OpenMetadata(bootstrap, false)
 	if err != nil {
 		sendJSONError(w, "Ошибка подключения к Kafka: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	defer client.Close()
 
-	clusterID, quorum := loadControllerQuorum(r.Context(), client, bootstrap, config)
+	clusterID, quorum := client.Quorum(r.Context())
 
 	disks := overviewBrokerDisks.get(brokerDiskProfile{bootstrap: bootstrap, revision: revision}, time.Now())
 
 	// Формируем результат
-	result := make([]BrokerInfo, 0, len(client.Brokers()))
-	for _, broker := range client.Brokers() {
-		brokerID := broker.ID()
+	result := make([]BrokerInfo, 0, len(client.Nodes()))
+	for _, broker := range client.Nodes() {
+		brokerID := broker.ID
 
 		// Считаем количество лидеров и реплик для этого брокера
 		leaderCount, replicaCount := countPartitionsForBroker(client, brokerID)
 
-		disk := disks[brokerEndpoint{broker.ID(), broker.Addr()}]
+		disk := disks[brokerEndpoint{broker.ID, broker.Address}]
 
 		result = append(result, BrokerInfo{
 			ID:              brokerID,
-			Address:         broker.Addr(),
+			Address:         broker.Address,
 			Controller:      quorum.role(clusterID, brokerID) == "active",
 			ControllerRole:  quorum.role(clusterID, brokerID),
-			Rack:            broker.Rack(),
+			Rack:            broker.Rack,
 			Version:         kafkaVersion,
 			LeaderCount:     leaderCount,
 			ReplicaCount:    replicaCount,
@@ -134,7 +129,7 @@ func GetBrokersHandler(w http.ResponseWriter, r *http.Request) {
 
 // countPartitionsForBroker - возвращает количество лидерских партиций
 // и общее количество реплик для указанного брокера
-func countPartitionsForBroker(client sarama.Client, brokerID int32) (int32, int32) {
+func countPartitionsForBroker(client BrokerMetadata, brokerID int32) (int32, int32) {
 	var leaders, replicas int32
 
 	// Получаем список всех топиков
@@ -152,8 +147,8 @@ func countPartitionsForBroker(client sarama.Client, brokerID int32) (int32, int3
 		}
 		for _, partition := range partitions {
 			// Проверяем, является ли брокер лидером для этой партиции
-			leader, err := client.Leader(topic, partition)
-			if err == nil && leader != nil && leader.ID() == brokerID {
+			leader, err := client.LeaderNode(topic, partition)
+			if err == nil && leader != nil && leader.ID == brokerID {
 				leaders++
 			}
 			// Подсчитываем реплики на этом брокере

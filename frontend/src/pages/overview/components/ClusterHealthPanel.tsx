@@ -35,15 +35,13 @@ interface Props {
 
 const valid = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
-export default function ClusterHealthPanel({ overview, consumerGroups, consumerGroupsPartial, messagesIn, messagesOut, onData }: Props): JSX.Element {
+export default function ClusterHealthPanel({ overview, consumerGroups, consumerGroupsPartial, onData }: Props): JSX.Element {
   const { data, loading } = useClusterHealth();
   const { t, i18n } = useTranslation();
   useEffect(() => { if (!loading) onData?.(data); }, [data, loading, onData]);
   const unavailable = t('brokerOverview.unavailable');
   const counts = new Intl.NumberFormat(i18n.language);
-  const rates = new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const number = (value: unknown) => valid(value) ? counts.format(value) : unavailable;
-  const rate = (value: unknown) => valid(value) ? `${rates.format(value)} msg/s` : unavailable;
   const partitionCount = data?.partitionsTotal ?? overview?.partitions ?? overview?.partitionCount;
   const topicCount = overview?.topics ?? overview?.topicCount;
   const listedCount = consumerGroups?.length;
@@ -55,13 +53,12 @@ export default function ClusterHealthPanel({ overview, consumerGroups, consumerG
     : knownGroupCount > 0 ? `≥ ${number(knownGroupCount)}` : unavailable;
   const underReplicated = data?.underReplicated ?? overview?.underReplicated;
   const metrics = [
-    ['brokers', number(data?.brokerCount)],
     ['topics', number(topicCount)],
     ['partitions', number(partitionCount)],
     ['groups', groupCount],
-    ['incoming', rate(messagesIn)],
-    ['outgoing', rate(messagesOut)],
     ['urp', number(underReplicated)],
+    ['offlinePartitions', number(data?.offlinePartitions)],
+    ['underMinIsr', number(data?.underMinIsr)],
   ];
 
   return <section className="dashboard-panel cluster-health-panel" aria-label={t('clusterKpi.title')}>
@@ -70,7 +67,7 @@ export default function ClusterHealthPanel({ overview, consumerGroups, consumerG
         {metrics.map(([key, value], index) => <div className={`cluster-kpi${key === 'urp' && valid(underReplicated) && underReplicated > 0 ? ' is-danger' : ''}`} role="listitem" key={key}>
           {index > 0 && <span className="cluster-kpi-divider" aria-hidden="true" />}
           <div className="cluster-kpi-copy">
-            <span title={t(`clusterKpi.${key}`)}>{t(`clusterKpi.${key}`)}</span>
+            <span title={t(`clusterKpi.${key === 'underMinIsr' ? 'underMinIsrHint' : key}`)}>{t(`clusterKpi.${key}`)}</span>
             <strong>{loading ? '—' : value}</strong>
           </div>
         </div>)}

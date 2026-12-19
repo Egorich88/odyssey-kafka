@@ -8,7 +8,7 @@ import { useJmxAvailability, type JmxAvailability } from '../pages/brokers/jmx';
 import type { CertificatesResponse } from '../pages/overview/certificateSpectrum';
 
 interface ClusterHealthValue {
-  data: any; loading: boolean; certificates?: CertificatesResponse; certificatesStale?: boolean; jmxAvailability?: JmxAvailability;
+  data: any; loading: boolean; status?: 'loading' | 'connected' | 'disconnected' | 'error'; certificates?: CertificatesResponse; certificatesStale?: boolean; jmxAvailability?: JmxAvailability;
 }
 const ClusterHealthContext = createContext<ClusterHealthValue>({ data: null, loading: true });
 
@@ -51,7 +51,7 @@ export function ClusterHealthProvider({ children, includeAssignments = false }: 
     setLoading(true);
     void axios.get(includeAssignments ? '/api/overview/health?include=assignments' : '/api/overview/health', {
       headers: { 'X-Kafka-Profile-ID': currentCluster.id, ...(includeAssignments && { 'X-Kafka-Profile-Revision': String(currentCluster.revision) }) },
-      signal: request.signal,
+      signal: request.signal, timeout: 15000,
     }).then(response => {
       if (!request.signal.aborted) setSnapshots(previous => new Map(previous).set(profileKey, { profile: currentCluster, data: response.data }));
     }).catch(() => {
@@ -62,12 +62,15 @@ export function ClusterHealthProvider({ children, includeAssignments = false }: 
     return () => request.abort();
   }, [currentCluster, connected, refreshPulse, includeAssignments, profileKey]);
 
-  const value = useMemo(() => ({
+  const value = useMemo<ClusterHealthValue>(() => ({
     data: connected && matches ? snapshot.data : null,
     certificates: certificateSnapshot?.data,
     certificatesStale: certificateSnapshot?.stale,
     jmxAvailability,
-    loading: Boolean(currentCluster && (!connected || !matches || loading)),
+    status: !currentCluster ? 'disconnected' : currentCluster.connectionStatus === 'error' ? 'error'
+        : currentCluster.connectionStatus === 'disconnected' ? 'disconnected'
+        : !connected || !matches || loading ? 'loading' : snapshot.data == null ? 'error' : 'connected',
+    loading: Boolean(currentCluster && (connected ? !matches || loading : ['checking', 'unknown'].includes(currentCluster.connectionStatus ?? 'checking'))),
   }), [connected, matches, snapshot, loading, currentCluster, certificateSnapshot, jmxAvailability]);
   return <ClusterHealthContext.Provider value={value}>{children}</ClusterHealthContext.Provider>;
 }

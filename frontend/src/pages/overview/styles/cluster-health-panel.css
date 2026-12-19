@@ -38,7 +38,7 @@
 .cluster-health-panel .cluster-health-summary:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -3px; }
 .cluster-health-panel .cluster-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(max-content, .8fr)) repeat(4, minmax(max-content, 1.2fr));
+  grid-template-columns: repeat(6, minmax(max-content, 1fr));
   width: 100%;
   min-width: max-content;
   height: 100%;

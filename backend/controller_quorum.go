@@ -3,11 +3,8 @@ package main
 import (
 	"context"
 	"errors"
-	"sort"
 	"sync"
 	"time"
-
-	"github.com/IBM/sarama"
 )
 
 const controllerQuorumTTL = 30 * time.Second
@@ -127,35 +124,6 @@ func (c *controllerQuorumCache) get(ctx context.Context, key string, read func()
 		c.mu.Unlock()
 		return value
 	}
-}
-
-func loadControllerQuorum(ctx context.Context, client interface{ Brokers() []*sarama.Broker }, profile string, config *sarama.Config) (string, *controllerQuorumSnapshot) {
-	// Контекст ограничивает также ожидание single-flight и общего слота.
-	// GetMetadata использует сетевые таймауты принадлежащего HTTP-запросу клиента Sarama.
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	brokers := client.Brokers()
-	if len(brokers) == 0 || ctx.Err() != nil {
-		return "", nil
-	}
-	// Выбор транспортного брокера не участвует в назначении роли.
-	sort.Slice(brokers, func(i, j int) bool { return brokers[i].ID() < brokers[j].ID() })
-	broker := brokers[0]
-	if err := broker.Open(config); err != nil && err != sarama.ErrAlreadyConnected {
-		return "", nil
-	}
-	metadata, err := broker.GetMetadata(&sarama.MetadataRequest{Version: 3, Topics: []string{}})
-	if err != nil || metadata == nil || metadata.ClusterID == nil || *metadata.ClusterID == "" || ctx.Err() != nil {
-		return "", nil
-	}
-	clusterID := *metadata.ClusterID
-	value := overviewControllerQuorum.get(ctx, profile+"\x00"+clusterID, func() (*controllerQuorumSnapshot, error) {
-		return readControllerQuorum(ctx, broker.Addr(), clusterID, config)
-	})
-	if _, revision := kafkaAuthProfileSnapshot(profile); revision == 0 {
-		return clusterID, nil
-	}
-	return clusterID, value
 }
 
 var errControllerQuorum = errors.New("достоверные сведения о кворуме контроллеров недоступны")

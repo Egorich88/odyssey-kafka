@@ -92,47 +92,45 @@ it('показывает нижнюю границу числа групп пр�
 });
 
 it('делит один запрос состояния между несколькими потребителями', async () => {
-  vi.mocked(axios.get).mockResolvedValue({ data: { status: 'healthy', brokerCount: 7 } });
+  vi.mocked(axios.get).mockResolvedValue({ data: { status: 'healthy', partitionsTotal: 7 } });
   const props = { refreshKey: 0, overview: null, consumerGroups: [], messagesIn: 0, messagesOut: 0 };
   render(<><ClusterHealthPanel {...props} /><ClusterHealthPanel {...props} /></>);
   await screen.findAllByText('7');
   expect(axios.get).toHaveBeenCalledTimes(1);
 });
 
-it.each(['ru', 'en'])('сохраняет порядок семи KPI, шесть разделителей и подписи %s', async (locale) => {
+it.each(['ru', 'en'])('сохраняет порядок шести KPI, пять разделителей и подписи %s', async (locale) => {
   language.current = locale;
   vi.mocked(axios.get).mockResolvedValue({ data: { brokerCount: 7, partitionsTotal: 42, underReplicated: 2 } });
   const props = { refreshKey: 0, overview: { topics: 12 }, consumerGroups: [{}], messagesIn: 1234.5, messagesOut: 12.5 };
   const { container, rerender } = render(<ClusterHealthPanel {...props} />);
-  await screen.findByText('7');
+  await screen.findByText('42');
   const dictionary = locale === 'ru' ? ru : en;
-  const keys = ['brokers', 'topics', 'partitions', 'groups', 'incoming', 'outgoing', 'urp'] as const;
+  const keys = ['topics', 'partitions', 'groups', 'urp', 'offlinePartitions', 'underMinIsr'] as const;
   const items = screen.getAllByRole('listitem');
-  expect(items).toHaveLength(7);
-  expect(container.querySelectorAll('.cluster-kpi-divider')).toHaveLength(6);
+  expect(items).toHaveLength(6);
+  expect(container.querySelectorAll('.cluster-kpi-divider')).toHaveLength(5);
   items.forEach((item, index) => {
-    expect(within(item).getByTitle(dictionary.clusterKpi[keys[index]]).textContent).toBe(dictionary.clusterKpi[keys[index]]);
+    expect(within(item).getByTitle(dictionary.clusterKpi[keys[index] === 'underMinIsr' ? 'underMinIsrHint' : keys[index]]).textContent).toBe(dictionary.clusterKpi[keys[index]]);
     expect(item.querySelectorAll('.cluster-kpi-divider')).toHaveLength(index === 0 ? 0 : 1);
   });
-  expect(items[6].classList.contains('is-danger')).toBe(true);
+  expect(items[3].classList.contains('is-danger')).toBe(true);
   expect(container.querySelector('svg')).toBeNull();
-  expect(items[4].textContent).toContain(`${new Intl.NumberFormat(locale, { minimumFractionDigits: 1 }).format(1234.5)} msg/s`);
+  expect(items[4].textContent).toContain(locale === 'ru' ? 'Н/Д' : 'N/A');
   rerender(<ClusterHealthPanel {...props} messagesIn={2} />);
-  expect(items[4].textContent).toContain(locale === 'ru' ? '2,0 msg/s' : '2.0 msg/s');
   expect(axios.get).toHaveBeenCalledTimes(1);
 });
 
 it('показывает Н/Д вместо отсутствующих или недостоверных значений', async () => {
   vi.mocked(axios.get).mockResolvedValue({ data: { status: 'unknown' } });
   render(<ClusterHealthPanel refreshKey={0} overview={null} messagesIn={null} messagesOut={Number.NaN} />);
-  expect(await screen.findAllByText('Н/Д')).toHaveLength(7);
+  expect(await screen.findAllByText('Н/Д')).toHaveLength(6);
   expect(screen.queryByText('0')).toBeNull();
 });
 
 it('сохраняет настоящие нулевые значения и нейтральный URP', async () => {
   vi.mocked(axios.get).mockResolvedValue({ data: { brokerCount: 0, partitionsTotal: 0, underReplicated: 0 } });
   render(<ClusterHealthPanel refreshKey={0} overview={{ topics: 0 }} consumerGroups={[]} messagesIn={0} messagesOut={0} />);
-  expect(await screen.findAllByText('0')).toHaveLength(5);
-  expect(screen.getAllByText('0,0 msg/s')).toHaveLength(2);
-  expect(screen.getAllByRole('listitem')[6].classList.contains('is-danger')).toBe(false);
+  expect(await screen.findAllByText('0')).toHaveLength(4);
+  expect(screen.getAllByRole('listitem')[3].classList.contains('is-danger')).toBe(false);
 });

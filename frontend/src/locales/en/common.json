@@ -103,7 +103,7 @@
     "stale": "Measurements are stale",
     "pending": "Awaiting poll",
     "title": "Kafka and JVM monitoring over JMX",
-    "variant": "This installation needs the JMX backend variant. Choose the Odyssey image for this version with the -jmx suffix. For this release, set ODYSSEY_JMX_IMAGE=egorich27/kafka-control-backend:v4.4.2-jmx and include compose.jmx.yml after docker-compose.yml; use --no-build.",
+    "variant": "This installation needs the JMX backend variant. Choose the Odyssey image for this version with the -jmx suffix. For this release, set ODYSSEY_JMX_IMAGE=egorich27/kafka-control-backend:v4.4.3-jmx and include compose.jmx.yml after docker-compose.yml; use --no-build.",
     "enabled": "Collect JMX metrics",
     "registryPort": "RMI registry port",
     "serverPort": "RMI server port",
@@ -327,6 +327,9 @@
     "networkProblems": "Broker connection failures",
     "offlinePartitions": "Leaderless partitions",
     "underReplicated": "Under-replicated partitions",
+    "underMinIsr": "Partitions below Min ISR",
+    "underMinIsrHint": "These partitions have fewer in-sync replicas than their effective min.insync.replicas; writes with acks=all may be rejected.",
+    "underMinIsrUnavailable": "Under Min ISR is unverified: topic configuration or ISR data is incomplete.",
     "deadGroups": "Dead groups",
     "rebalancingGroups": "Rebalancing groups",
     "emptyGroups": "Empty groups",
@@ -424,6 +427,12 @@
     "isr": "ISR",
     "urp": "URP",
     "peak": "Peak load",
+    "averageLoad": "Cluster average",
+    "topLoad": "Top load",
+    "maxCpuLoad": "Max. CPU load",
+    "online": "Online",
+    "offline": "Offline",
+    "unknown": "Status unknown",
     "expandPanel": "Expand brokers panel",
     "coordinators": "Coordinators",
     "collapse": "Collapse panel"
@@ -524,6 +533,9 @@
     "migration_unavailable": "Migration stopped: the backend is unavailable, busy, or returned an invalid response. Check HTTPS and backend availability, then retry. Original profiles are retained."
   },
   "clusterKpi": {
+    "offlinePartitions": "Offline partitions",
+    "underMinIsr": "Under Min ISR",
+    "underMinIsrHint": "Partitions with fewer in-sync replicas than the effective min.insync.replicas.",
     "brokers": "Brokers",
     "partitions": "Partitions",
     "urp": "Under-replicated partitions",
@@ -534,6 +546,8 @@
     "incoming": "Incoming messages"
   },
   "interface": {
+    "totalLag": "Total lag",
+    "maxLag": "Maximum lag",
     "clusterPassword": "Kafka password",
     "showPassword": "Show password",
     "hidePassword": "Hide password",

@@ -22,8 +22,6 @@ import (
 	"net/http"
 	"sync"
 	"time"
-
-	"github.com/IBM/sarama"
 )
 
 // TopicsPanelPoint – точка графика для одного топика (скорость float64)
@@ -208,10 +206,7 @@ func (tc *TopicsPanelCollector) collect() {
 }
 
 func (tc *TopicsPanelCollector) fetchTopicOffsets() (map[string]int64, error) {
-	config := kafkaConfigForProfile(tc.bootstrap)
-	config.Version = sarama.V2_8_0_0
-
-	client, err := sarama.NewClient(kafkaProfileBrokers(tc.bootstrap), config)
+	client, err := topicReaders.OpenTopics(tc.bootstrap)
 	if err != nil {
 		return nil, err
 	}
@@ -234,7 +229,7 @@ func (tc *TopicsPanelCollector) fetchTopicOffsets() (map[string]int64, error) {
 		}
 		var sum int64
 		for _, p := range partitions {
-			latest, err := client.GetOffset(topic, p, sarama.OffsetNewest)
+			latest, err := client.EndOffset(topic, p)
 			if err != nil {
 				continue
 			}
