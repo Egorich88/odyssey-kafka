@@ -25,6 +25,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"sort"
@@ -82,7 +83,9 @@ func getConsumerGroupsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	bootstrap := getProfileKeyFromRequest(r)
-	groups, err := groupProvider.OpenGroups(bootstrap)
+	ctx, cancel := context.WithTimeout(r.Context(), kafkaReadTimeout)
+	defer cancel()
+	groups, err := kafkaProviders.groupProvider.OpenGroups(ctx, bootstrap)
 	if err != nil {
 		sendJSONError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -130,7 +133,9 @@ func getConsumerGroupDetailsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	bootstrap := getProfileKeyFromRequest(r)
-	groups, err := groupProvider.OpenGroups(bootstrap)
+	ctx, cancel := context.WithTimeout(r.Context(), kafkaReadTimeout)
+	defer cancel()
+	groups, err := kafkaProviders.groupProvider.OpenGroups(ctx, bootstrap)
 	if err != nil {
 		sendJSONError(w, err.Error(), http.StatusInternalServerError)
 		return

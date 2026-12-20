@@ -57,11 +57,13 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v6
         with:
-          go-version: '1.27'
+          go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
       - name: Build backend
         working-directory: backend
+        env:
+          GOTOOLCHAIN: local
         run: go build ./...
 
       - name: Set up Node
@@ -169,7 +171,10 @@ jobs:
           fi
 
           RELEASE_TITLE="Release $CURRENT_TAG"
-          if [[ "$CURRENT_TAG" == v4.4.3 ]]; then
+          if [[ "$CURRENT_TAG" == v4.4.4 ]]; then
+            RELEASE_TITLE="Odyssey v4.4.4 — переход на franz-go и kadm"
+            CHANGES="$(cat docs/release-v4.4.4.md)"
+          elif [[ "$CURRENT_TAG" == v4.4.3 ]]; then
             RELEASE_TITLE="Odyssey v4.4.3 — Kafka Provider и улучшения мониторинга"
             CHANGES="$(cat docs/release-v4.4.3.md)"
           elif [[ "$CURRENT_TAG" == v4.4.2 ]]; then

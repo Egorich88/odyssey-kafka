@@ -66,7 +66,7 @@ Open About in Settings for documentation and release history. The Brokers page s
 | Component | Technologies |
 |---|---|
 | **Frontend** | React, Vite, TypeScript, CSS |
-| **Backend** | Go, Sarama (Kafka Admin API), net/http |
+| **Backend** | Go, franz-go / kadm, net/http |
 | **Infrastructure** | Docker, Docker Compose, GitHub Actions, Docker Hub, Terraform, Yandex Cloud |
 | **Orchestration** | Kubernetes (Yandex Managed Kubernetes) |
 | **Notifications** | Telegram Bot API, MAX Bot API |

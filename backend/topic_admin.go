@@ -1,5 +1,7 @@
 package main
 
+import "context"
+
 type TopicAdmin interface {
 	Close() error
 	List() ([]TopicMetadata, error)
@@ -9,7 +11,5 @@ type TopicAdmin interface {
 	UpdateConfig(string, map[string]*string) error
 }
 type TopicAdminProvider interface {
-	OpenTopicAdmin(string) (TopicAdmin, error)
+	OpenTopicAdmin(context.Context, string) (TopicAdmin, error)
 }
-
-var topicAdministration TopicAdminProvider = SaramaProvider{}

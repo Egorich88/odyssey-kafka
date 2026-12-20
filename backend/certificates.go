@@ -162,7 +162,7 @@ func getCertificatesHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func readRemoteTLSCertificate(endpoint, bootstrap string) (CertificateInfo, bool) {
-	tlsConfig := profileTLS.TLSConfig(bootstrap)
+	tlsConfig := kafkaProviders.profileTLS.TLSConfig(bootstrap)
 	connectionRaw, err := activeKafkaPolicy.Dial("tcp", endpoint)
 	if err != nil {
 		return CertificateInfo{}, false

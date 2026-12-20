@@ -46,7 +46,7 @@ func getProfileKeyFromRequest(r *http.Request) string {
 	return key
 }
 
-// parseBootstrapServers разделяет адреса bootstrap-брокеров для Sarama.
+// parseBootstrapServers разделяет адреса bootstrap-брокеров.
 // Поддерживает список через запятую, удаляет пробелы и пустые элементы.
 func parseBootstrapServers(bootstrap string) []string {
 	addresses := make([]string, 0)
@@ -86,6 +86,7 @@ func main() {
 	if err != nil {
 		log.Fatal("Некорректная серверная политика Kafka-адресов")
 	}
+	kafkaProviders = newFranzRegistry(activeKafkaPolicy)
 	profiles := &profileAPI{store: owner.store, auth: owner, policy: activeKafkaPolicy}
 	monitorPolicy, err := newKafkaAddressPolicy(os.Getenv("ODYSSEY_SSH_ALLOWED_NETWORKS"), os.Getenv("ODYSSEY_SSH_ALLOWED_PORTS"))
 	if err != nil {
@@ -232,7 +233,12 @@ func main() {
 		if cert == "" || key == "" {
 			log.Fatal("Для HTTPS требуются пути к серверному сертификату и ключу")
 		}
-		log.Fatal(server.ListenAndServeTLS(cert, key))
+		err = server.ListenAndServeTLS(cert, key)
+	} else {
+		err = server.ListenAndServe()
 	}
-	log.Fatal(server.ListenAndServe())
+	if closer, ok := kafkaProviders.brokerProvider.(interface{ Close() }); ok {
+		closer.Close()
+	}
+	log.Fatal(err)
 }

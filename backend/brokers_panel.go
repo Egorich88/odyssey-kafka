@@ -18,6 +18,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -77,7 +78,9 @@ func GetBrokersHandler(w http.ResponseWriter, r *http.Request) {
 	// Получаем реальную версию Kafka с логированием
 	kafkaVersion := getRealKafkaVersionWithLog(bootstrap)
 
-	client, revision, err := brokerMetadataProvider.OpenMetadata(bootstrap, false)
+	ctx, cancel := context.WithTimeout(r.Context(), kafkaReadTimeout)
+	defer cancel()
+	client, revision, err := kafkaProviders.brokerMetadataProvider.OpenMetadata(ctx, bootstrap, false)
 	if err != nil {
 		sendJSONError(w, "Ошибка подключения к Kafka: "+err.Error(), http.StatusInternalServerError)
 		return

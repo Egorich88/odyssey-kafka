@@ -3,8 +3,6 @@ package main
 import (
 	"sync"
 	"time"
-
-	"github.com/IBM/sarama"
 )
 
 const (
@@ -30,10 +28,6 @@ type brokerDiskSample struct {
 	disks map[brokerEndpoint]brokerDiskUsage
 }
 
-type brokerDiskReader interface {
-	DescribeLogDirs(*sarama.DescribeLogDirsRequest) (*sarama.DescribeLogDirsResponse, error)
-}
-
 type brokerDiskCache struct {
 	mu      sync.Mutex
 	running bool
@@ -52,17 +46,7 @@ func (c *brokerDiskCache) get(profile brokerDiskProfile, now time.Time) map[brok
 	return sample.disks
 }
 
-func (c *brokerDiskCache) refresh(profile brokerDiskProfile, client sarama.Client, statuses map[brokerEndpoint]brokerStatus, closeClient func() error) <-chan struct{} {
-	targets := make(map[brokerEndpoint]brokerDiskReader)
-	for _, broker := range client.Brokers() {
-		endpoint := brokerEndpoint{broker.ID(), broker.Addr()}
-		if statuses[endpoint] == brokerOnline {
-			targets[endpoint] = broker
-		}
-	}
-	if len(targets) == 0 {
-		return nil
-	}
+func (c *brokerDiskCache) startRefresh(profile brokerDiskProfile, read func() map[brokerEndpoint]brokerDiskUsage) <-chan struct{} {
 	c.mu.Lock()
 	now := time.Now()
 	if last, exists := c.samples[profile]; c.running || (exists && now.Sub(last.at) < brokerDiskPollInterval) {
@@ -76,8 +60,7 @@ func (c *brokerDiskCache) refresh(profile brokerDiskProfile, client sarama.Clien
 	// Продлеваем жизнь существующего клиента, пока читаются данные дисков.
 	go func() {
 		defer close(done)
-		disks := readBrokerDisks(targets)
-		_ = closeClient()
+		disks := read()
 
 		c.mu.Lock()
 		defer c.mu.Unlock()
@@ -98,51 +81,21 @@ func (c *brokerDiskCache) refresh(profile brokerDiskProfile, client sarama.Clien
 	return done
 }
 
-func readBrokerDisks(targets map[brokerEndpoint]brokerDiskReader) map[brokerEndpoint]brokerDiskUsage {
-	disks := make(map[brokerEndpoint]brokerDiskUsage, len(targets))
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	slots := make(chan struct{}, brokerDiskParallelism)
-	for endpoint, broker := range targets {
-		slots <- struct{}{}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			defer func() { <-slots }()
-			// Пустой массив тем Sarama кодирует как запрос всех партиций.
-			// Элемент без партиций запрашивает только сведения о каталогах.
-			response, err := broker.DescribeLogDirs(&sarama.DescribeLogDirsRequest{
-				Version:        4,
-				DescribeTopics: []sarama.DescribeLogDirsRequestTopic{{PartitionIDs: []int32{}}},
-			})
-			if err != nil {
-				return
-			}
-			if disk, ok := mostUsedKafkaDisk(response); ok {
-				mu.Lock()
-				disks[endpoint] = disk
-				mu.Unlock()
-			}
-		}()
-	}
-	wg.Wait()
-	return disks
+type kafkaLogDir struct {
+	total, usable int64
+	failed        bool
 }
 
-func mostUsedKafkaDisk(response *sarama.DescribeLogDirsResponse) (brokerDiskUsage, bool) {
-	if response == nil || response.Version < 4 || response.ErrorCode != sarama.ErrNoError {
-		return brokerDiskUsage{}, false
-	}
-
+func mostUsedLogDir(dirs []kafkaLogDir) (brokerDiskUsage, bool) {
 	var disk brokerDiskUsage
 	maxFraction := -1.0
-	for _, dir := range response.LogDirs {
-		if dir.ErrorCode != sarama.ErrNoError || dir.TotalBytes <= 0 ||
-			dir.UsableBytes < 0 || dir.UsableBytes > dir.TotalBytes {
+	for _, dir := range dirs {
+		if dir.failed || dir.total <= 0 ||
+			dir.usable < 0 || dir.usable > dir.total {
 			continue
 		}
-		used := float64(dir.TotalBytes - dir.UsableBytes)
-		total := float64(dir.TotalBytes)
+		used := float64(dir.total - dir.usable)
+		total := float64(dir.total)
 		fraction := used / total
 		// Каталоги могут находиться на одном томе, поэтому ёмкости не складываем.
 		if fraction > maxFraction || (fraction == maxFraction && total > disk.totalGiB*(1<<30)) {

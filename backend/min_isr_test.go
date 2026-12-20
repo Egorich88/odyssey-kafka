@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"sync/atomic"
@@ -49,7 +50,7 @@ type testTopicConfigLoader struct {
 	err   error
 }
 
-func (l *testTopicConfigLoader) LoadTopicConfigs(_ string, topics []string) ([]string, map[string]map[string]string, error) {
+func (l *testTopicConfigLoader) LoadTopicConfigs(_ context.Context, _ string, topics []string) ([]string, map[string]map[string]string, error) {
 	l.calls++
 	if l.err != nil {
 		return nil, nil, l.err
@@ -66,12 +67,12 @@ func (l *testTopicConfigLoader) LoadTopicConfigs(_ string, topics []string) ([]s
 
 func TestTopicConfigCacheClusterRevisionAndChanges(t *testing.T) {
 	loader := &testTopicConfigLoader{value: "2"}
-	previous := topicConfigLoader
-	topicConfigLoader = loader
-	defer func() { topicConfigLoader = previous }()
+	previous := kafkaProviders.topicConfigLoader
+	kafkaProviders.topicConfigLoader = loader
+	defer func() { kafkaProviders.topicConfigLoader = previous }()
 	cache := &topicConfigCache{}
 	read := func(cluster string, revision uint64, topics []string) map[string]map[string]string {
-		values, err := cache.get("profile:1", cluster, revision, topics)
+		values, err := cache.get(t.Context(), "profile:1", cluster, revision, topics)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -104,7 +105,7 @@ func TestTopicConfigCacheClusterRevisionAndChanges(t *testing.T) {
 	}
 	loader.err = errors.New("недоступно")
 	cache.invalidate("profile:1")
-	if _, err := cache.get("profile:1", "cluster-b", 2, []string{"topic-b"}); err == nil {
+	if _, err := cache.get(t.Context(), "profile:1", "cluster-b", 2, []string{"topic-b"}); err == nil {
 		t.Fatal("ошибка Kafka скрыта нулевым значением")
 	}
 }
@@ -115,7 +116,7 @@ type blockingTopicConfigLoader struct {
 	release chan struct{}
 }
 
-func (l *blockingTopicConfigLoader) LoadTopicConfigs(_ string, topics []string) ([]string, map[string]map[string]string, error) {
+func (l *blockingTopicConfigLoader) LoadTopicConfigs(_ context.Context, _ string, topics []string) ([]string, map[string]map[string]string, error) {
 	call := l.calls.Add(1)
 	if call == 1 {
 		close(l.started)
@@ -128,13 +129,13 @@ func (l *blockingTopicConfigLoader) LoadTopicConfigs(_ string, topics []string) 
 
 func TestTopicConfigCacheSharesConcurrentRead(t *testing.T) {
 	loader := &blockingTopicConfigLoader{started: make(chan struct{}), release: make(chan struct{})}
-	previous := topicConfigLoader
-	topicConfigLoader = loader
-	defer func() { topicConfigLoader = previous }()
+	previous := kafkaProviders.topicConfigLoader
+	kafkaProviders.topicConfigLoader = loader
+	defer func() { kafkaProviders.topicConfigLoader = previous }()
 	cache := &topicConfigCache{}
 	results := make(chan error, 2)
 	read := func() {
-		_, err := cache.get("profile:1", "cluster-a", 1, []string{"topic-a"})
+		_, err := cache.get(t.Context(), "profile:1", "cluster-a", 1, []string{"topic-a"})
 		results <- err
 	}
 	go read()

@@ -16,8 +16,8 @@ export default function HttpsSettings() {
       const context = await fetch('/setup/context.json', options);
       if (!context.ok) return;
       const { project: name } = await context.json();
-      if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9_-]*$/.test(name)) return;
-      setProject(name);
+      if (typeof name === 'string' && /^[a-z0-9][a-z0-9_-]*$/.test(name)) setProject(name);
+      else if (!import.meta.env.DEV || name !== null) return;
       const response = await fetch('/setup/status.json', options);
       if (response.ok) setReceipt(await response.json());
     }

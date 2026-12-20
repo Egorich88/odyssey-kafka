@@ -17,6 +17,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -108,7 +109,9 @@ func getMessagesHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Подключение к Kafka
 	bootstrap := getProfileKeyFromRequest(r)
-	result, err := messagesProvider.ReadMessages(bootstrap, topic, partition, offset, limit, searchQuery)
+	ctx, cancel := context.WithTimeout(r.Context(), kafkaReadTimeout)
+	defer cancel()
+	result, err := kafkaProviders.messagesProvider.ReadMessages(ctx, bootstrap, topic, partition, offset, limit, searchQuery)
 	if err != nil {
 		sendJSONError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -130,7 +133,9 @@ func getPartitionsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	bootstrap := getProfileKeyFromRequest(r)
-	client, err := topicReaders.OpenTopics(bootstrap)
+	ctx, cancel := context.WithTimeout(r.Context(), kafkaReadTimeout)
+	defer cancel()
+	client, err := kafkaProviders.topicReaders.OpenTopics(ctx, bootstrap)
 	if err != nil {
 		sendJSONError(w, err.Error(), http.StatusInternalServerError)
 		return

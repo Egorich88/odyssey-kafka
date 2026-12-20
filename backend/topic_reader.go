@@ -1,5 +1,7 @@
 package main
 
+import "context"
+
 type TopicReader interface {
 	Close() error
 	RefreshMetadata(...string) error
@@ -8,7 +10,5 @@ type TopicReader interface {
 	EndOffset(string, int32) (int64, error)
 }
 type TopicReaderProvider interface {
-	OpenTopics(string) (TopicReader, error)
+	OpenTopics(context.Context, string) (TopicReader, error)
 }
-
-var topicReaders TopicReaderProvider = SaramaProvider{}

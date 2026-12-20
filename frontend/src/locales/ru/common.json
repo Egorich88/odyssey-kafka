@@ -103,7 +103,7 @@
     "stale": "Данные устарели",
     "pending": "Ожидает опроса",
     "title": "Мониторинг Kafka и JVM по JMX",
-    "variant": "Для этого профиля нужен вариант backend с JMX. Выберите образ версии Odyssey с суффиксом -jmx. Для опубликованной версии задайте ODYSSEY_JMX_IMAGE=egorich27/kafka-control-backend:v4.4.3-jmx и подключите compose.jmx.yml после docker-compose.yml; используйте --no-build.",
+    "variant": "Для этого профиля нужен вариант backend с JMX. Выберите образ версии Odyssey с суффиксом -jmx. Для опубликованной версии задайте ODYSSEY_JMX_IMAGE=egorich27/kafka-control-backend:v4.4.4-jmx и подключите compose.jmx.yml после docker-compose.yml; используйте --no-build.",
     "enabled": "Собирать метрики по JMX",
     "registryPort": "Порт RMI registry",
     "serverPort": "Порт RMI-сервера",

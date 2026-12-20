@@ -38,6 +38,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -151,7 +152,9 @@ func getTopicsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
 	bootstrap := getProfileKeyFromRequest(r)
-	admin, err := topicAdministration.OpenTopicAdmin(bootstrap)
+	ctx, cancel := context.WithTimeout(r.Context(), kafkaReadTimeout)
+	defer cancel()
+	admin, err := kafkaProviders.topicAdministration.OpenTopicAdmin(ctx, bootstrap)
 	if err != nil {
 		log.Printf("[getTopicsHandler] AdminClient error: %v", err)
 		sendJSONError(w, "Failed to connect to Kafka: "+err.Error(), http.StatusInternalServerError)
@@ -212,7 +215,9 @@ func createTopicHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	bootstrap := getProfileKeyFromRequest(r)
-	admin, err := topicAdministration.OpenTopicAdmin(bootstrap)
+	ctx, cancel := context.WithTimeout(r.Context(), kafkaReadTimeout)
+	defer cancel()
+	admin, err := kafkaProviders.topicAdministration.OpenTopicAdmin(ctx, bootstrap)
 	if err != nil {
 		log.Printf("[createTopicHandler] AdminClient error: %v", err)
 		sendJSONError(w, "Failed to connect to Kafka: "+err.Error(), http.StatusInternalServerError)
@@ -253,7 +258,9 @@ func deleteTopicHandler(w http.ResponseWriter, r *http.Request) {
 	bootstrap := getProfileKeyFromRequest(r)
 	log.Printf("[deleteTopicHandler] Deleting topic: %s, bootstrap: %s", topic, bootstrap)
 
-	admin, err := topicAdministration.OpenTopicAdmin(bootstrap)
+	ctx, cancel := context.WithTimeout(r.Context(), kafkaReadTimeout)
+	defer cancel()
+	admin, err := kafkaProviders.topicAdministration.OpenTopicAdmin(ctx, bootstrap)
 	if err != nil {
 		log.Printf("[deleteTopicHandler] AdminClient error: %v", err)
 		sendJSONError(w, "Failed to connect to Kafka: "+err.Error(), http.StatusInternalServerError)
@@ -283,7 +290,9 @@ func getTopicDetailHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	bootstrap := getProfileKeyFromRequest(r)
-	admin, err := topicAdministration.OpenTopicAdmin(bootstrap)
+	ctx, cancel := context.WithTimeout(r.Context(), kafkaReadTimeout)
+	defer cancel()
+	admin, err := kafkaProviders.topicAdministration.OpenTopicAdmin(ctx, bootstrap)
 	if err != nil {
 		log.Printf("[getTopicDetailHandler] AdminClient error: %v", err)
 		sendJSONError(w, "Failed to connect to Kafka: "+err.Error(), http.StatusInternalServerError)
@@ -341,7 +350,9 @@ func updateTopicConfigHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	bootstrap := getProfileKeyFromRequest(r)
-	admin, err := topicAdministration.OpenTopicAdmin(bootstrap)
+	ctx, cancel := context.WithTimeout(r.Context(), kafkaReadTimeout)
+	defer cancel()
+	admin, err := kafkaProviders.topicAdministration.OpenTopicAdmin(ctx, bootstrap)
 	if err != nil {
 		log.Printf("[updateTopicConfigHandler] AdminClient error: %v", err)
 		sendJSONError(w, "Failed to connect to Kafka: "+err.Error(), http.StatusInternalServerError)

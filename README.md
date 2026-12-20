@@ -67,7 +67,7 @@
 | Компонент | Технологии |
 |---|---|
 | **Frontend** | React, Vite, TypeScript, CSS |
-| **Backend** | Go, Sarama (Kafka Admin API), net/http |
+| **Backend** | Go, franz-go / kadm, net/http |
 | **Инфраструктура** | Docker, Docker Compose, GitHub Actions, Docker Hub, Terraform, Yandex Cloud |
 | **Оркестрация** | Kubernetes (Yandex Managed Kubernetes) |
 | **Уведомления** | Telegram Bot API, MAX Bot API |

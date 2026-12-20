@@ -1,11 +1,11 @@
 package main
 
-type DashboardProvider interface {
-	MessagesTotal(string) (DashboardMessagesTotalResponse, error)
-	Overview(string) (DashboardOverviewResponse, error)
-	Brokers(string) (DashboardBrokersResponse, error)
-	ConsumerGroups(string) (DashboardConsumerGroupsResponse, error)
-	Partitions(string) (DashboardPartitionsResponse, error)
-}
+import "context"
 
-var dashboardProvider DashboardProvider = SaramaProvider{}
+type DashboardProvider interface {
+	MessagesTotal(context.Context, string) (DashboardMessagesTotalResponse, error)
+	Overview(context.Context, string) (DashboardOverviewResponse, error)
+	Brokers(context.Context, string) (DashboardBrokersResponse, error)
+	ConsumerGroups(context.Context, string) (DashboardConsumerGroupsResponse, error)
+	Partitions(context.Context, string) (DashboardPartitionsResponse, error)
+}

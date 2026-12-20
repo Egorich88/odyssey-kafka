@@ -12,11 +12,12 @@ const controllerQuorumTTL = 30 * time.Second
 // Metadata.ControllerID в KRaft обозначает брокер для forwarding, а не Raft-лидера.
 // Только DescribeQuorum(__cluster_metadata, 0) подтверждает роли контроллеров.
 type controllerQuorumSnapshot struct {
-	ClusterID string  `json:"clusterId"`
-	LeaderID  int32   `json:"leaderId"`
-	Epoch     int32   `json:"epoch"`
-	VoterIDs  []int32 `json:"voterIds"`
-	Source    string  `json:"source"`
+	ClusterID   string  `json:"clusterId"`
+	LeaderID    int32   `json:"leaderId"`
+	Epoch       int32   `json:"epoch"`
+	ObserverIDs []int32 `json:"-"`
+	VoterIDs    []int32 `json:"voterIds"`
+	Source      string  `json:"source"`
 }
 
 func (q *controllerQuorumSnapshot) role(clusterID string, nodeID int32) string {

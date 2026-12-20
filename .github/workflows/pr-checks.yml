@@ -59,23 +59,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Определить ветку Go из go.mod
-        id: go_branch
-        shell: bash
-        run: |
-          version="$(awk '$1 == "go" { print $2; exit }' go.mod)"
-          if [[ ! "$version" =~ ^([0-9]+\.[0-9]+)(\.[0-9]+)?$ ]]; then
-            echo "::error::В backend/go.mod ожидается стабильная версия Go."
-            exit 1
-          fi
-          printf 'range=%s.x\n' "${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
-
-      - name: Подготовить последний патч ветки Go
+      - name: Подготовить Go из backend/go.mod
         id: setup
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
-          go-version: ${{ steps.go_branch.outputs.range }}
-          check-latest: true
+          go-version-file: backend/go.mod
           cache: false
 
       - name: Запустить тесты backend

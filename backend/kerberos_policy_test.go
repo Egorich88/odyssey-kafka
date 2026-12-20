@@ -12,7 +12,7 @@ func TestGSSAPIFailsBeforeFilesDNSOrTransport(t *testing.T) {
 		{AuthType: "SASL", SASLMechanism: "GSSAPI"},
 		{AuthType: "PLAINTEXT", SASLMechanism: "KERBEROS"},
 	} {
-		if config, err := buildKafkaConfig(cfg); err == nil || config != nil {
+		if err := kafkaProviders.kafkaProfileValidator.ValidateProfile(cfg); err == nil {
 			t.Fatal("GSSAPI не закрыт до инициализации клиента")
 		}
 	}
@@ -30,12 +30,11 @@ func TestPersistedGSSAPICannotUsePlaintextFallback(t *testing.T) {
 	if len(kafkaProfileBrokers(profileKey(p))) != 0 {
 		t.Fatal("сохранённый GSSAPI открыл endpoint")
 	}
-	cfg, revision := kafkaConfigAndRevision(profileKey(p))
-	if revision != 0 || !cfg.Net.TLS.Enable || !cfg.Net.SASL.Enable {
-		t.Fatal("небезопасный fallback")
+	if _, revision := kafkaAuthProfileSnapshot(profileKey(p)); revision != 0 {
+		t.Fatal("GSSAPI profile exposed")
 	}
-	if _, err = cfg.Net.Proxy.Dialer.Dial("tcp", "192.0.2.1:9092"); err == nil {
-		t.Fatal("небезопасный транспорт")
+	if err := kafkaProviders.brokerProvider.CheckConnection(t.Context(), profileKey(p), nil); err == nil {
+		t.Fatal("GSSAPI fallback")
 	}
 }
 

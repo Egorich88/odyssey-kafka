@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"sync"
@@ -9,10 +10,8 @@ import (
 
 // TopicConfigLoader читает эффективные конфигурации топиков без типов Kafka-клиента.
 type TopicConfigLoader interface {
-	LoadTopicConfigs(profile string, topics []string) ([]string, map[string]map[string]string, error)
+	LoadTopicConfigs(ctx context.Context, profile string, topics []string) ([]string, map[string]map[string]string, error)
 }
-
-var topicConfigLoader TopicConfigLoader = SaramaProvider{}
 
 type topicConfigSnapshot struct {
 	clusterID string
@@ -43,7 +42,7 @@ func copyTopicConfigs(values map[string]map[string]string) map[string]map[string
 	return result
 }
 
-func (c *topicConfigCache) get(profile, clusterID string, revision uint64, topics []string) (map[string]map[string]string, error) {
+func (c *topicConfigCache) get(ctx context.Context, profile, clusterID string, revision uint64, topics []string) (map[string]map[string]string, error) {
 	if revision == 0 {
 		return nil, errors.New("Kafka profile unavailable")
 	}
@@ -53,6 +52,9 @@ func (c *topicConfigCache) get(profile, clusterID string, revision uint64, topic
 		slices.Sort(expected)
 	}
 	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		c.mu.Lock()
 		entry, found := c.entries[profile]
 		if found && time.Now().Before(entry.expires) && entry.revision == revision &&
@@ -64,7 +66,11 @@ func (c *topicConfigCache) get(profile, clusterID string, revision uint64, topic
 		}
 		if pending := c.inflight[profile]; pending != nil {
 			c.mu.Unlock()
-			<-pending
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-pending:
+			}
 			continue
 		}
 		if c.inflight == nil {
@@ -75,7 +81,7 @@ func (c *topicConfigCache) get(profile, clusterID string, revision uint64, topic
 		generation := c.version[profile]
 		c.mu.Unlock()
 
-		loadedTopics, values, err := topicConfigLoader.LoadTopicConfigs(profile, expected)
+		loadedTopics, values, err := kafkaProviders.topicConfigLoader.LoadTopicConfigs(ctx, profile, expected)
 		c.mu.Lock()
 		stale := c.version[profile] != generation
 		if err == nil && !stale {

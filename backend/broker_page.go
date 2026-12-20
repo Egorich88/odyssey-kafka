@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -50,7 +51,9 @@ func getBrokerConfigHandler(w http.ResponseWriter, r *http.Request) {
 		sendJSONError(w, "Invalid broker ID", http.StatusBadRequest)
 		return
 	}
-	values, err := brokerConfigProvider.BrokerConfig(profile, id)
+	ctx, cancel := context.WithTimeout(r.Context(), kafkaReadTimeout)
+	defer cancel()
+	values, err := kafkaProviders.brokerConfigProvider.BrokerConfig(ctx, profile, id)
 	if err != nil {
 		sendJSONError(w, "Broker configuration unavailable", http.StatusBadGateway)
 		return
@@ -61,7 +64,5 @@ func getBrokerConfigHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 type BrokerConfigProvider interface {
-	BrokerConfig(string, int64) (map[string]string, error)
+	BrokerConfig(context.Context, string, int64) (map[string]string, error)
 }
-
-var brokerConfigProvider BrokerConfigProvider = SaramaProvider{}

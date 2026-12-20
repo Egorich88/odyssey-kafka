@@ -207,7 +207,7 @@ func TestKafkaAddressPolicyKeepsConfirmedRefusal(t *testing.T) {
 		if mixed {
 			expect = brokerUnknown
 		}
-		if observedBrokerStatus(nil, err) != expect {
+		if brokerProbeStatus(false, err) != expect {
 			t.Fatalf("mixed=%v: потеряна семантика отказа", mixed)
 		}
 	}

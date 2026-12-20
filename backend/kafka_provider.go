@@ -1,8 +1,8 @@
 package main
 
+import "context"
+
 // BrokersProvider проверяет доступность Kafka для выбранного профиля.
 type BrokersProvider interface {
-	CheckConnection(profile string, brokers []string) error
+	CheckConnection(ctx context.Context, profile string, brokers []string) error
 }
-
-var brokerProvider BrokersProvider = SaramaProvider{}

@@ -17,6 +17,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -206,7 +207,9 @@ func (tc *TopicsPanelCollector) collect() {
 }
 
 func (tc *TopicsPanelCollector) fetchTopicOffsets() (map[string]int64, error) {
-	client, err := topicReaders.OpenTopics(tc.bootstrap)
+	ctx, cancel := context.WithTimeout(context.Background(), kafkaReadTimeout)
+	defer cancel()
+	client, err := kafkaProviders.topicReaders.OpenTopics(ctx, tc.bootstrap)
 	if err != nil {
 		return nil, err
 	}

@@ -1,5 +1,7 @@
 package main
 
+import "context"
+
 type groupMeasurement struct {
 	State   string
 	Members int
@@ -11,7 +13,5 @@ type GroupMetrics interface {
 	Measurement(string) (*groupMeasurement, error)
 }
 type GroupMetricsProvider interface {
-	OpenGroupMetrics(string) (GroupMetrics, error)
+	OpenGroupMetrics(context.Context, string) (GroupMetrics, error)
 }
-
-var groupMetricsProvider GroupMetricsProvider = SaramaProvider{}

@@ -5,6 +5,9 @@ import "strings"
 // Удаление/смена профиля прекращает старый polling. Уже выполняющаяся операция
 // ограничена существующими таймаутами и не публикуется под новой ревизией.
 func stopOldProfileCollectors(store *ownerStore, id string) {
+	if clients, ok := kafkaProviders.brokerProvider.(interface{ InvalidateProfile(string) }); ok {
+		clients.InvalidateProfile(id)
+	}
 	activeMonitor.stopOld(id)
 	prefix := id + ":"
 	// Каждая карта сверяется с текущим store, а не с ревизией завершившегося PUT.

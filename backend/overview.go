@@ -19,6 +19,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 )
@@ -82,7 +83,9 @@ func getDashboardMessagesTotalHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
 
-	result, err := dashboardProvider.MessagesTotal(getProfileKeyFromRequest(r))
+	ctx, cancel := context.WithTimeout(r.Context(), kafkaReadTimeout)
+	defer cancel()
+	result, err := kafkaProviders.dashboardProvider.MessagesTotal(ctx, getProfileKeyFromRequest(r))
 	if err != nil {
 		sendJSONError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -97,7 +100,9 @@ func getDashboardOverviewHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
 
-	result, err := dashboardProvider.Overview(getProfileKeyFromRequest(r))
+	ctx, cancel := context.WithTimeout(r.Context(), kafkaReadTimeout)
+	defer cancel()
+	result, err := kafkaProviders.dashboardProvider.Overview(ctx, getProfileKeyFromRequest(r))
 	if err != nil {
 		sendJSONError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -111,7 +116,9 @@ func getDashboardBrokersHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
 
-	result, err := dashboardProvider.Brokers(getProfileKeyFromRequest(r))
+	ctx, cancel := context.WithTimeout(r.Context(), kafkaReadTimeout)
+	defer cancel()
+	result, err := kafkaProviders.dashboardProvider.Brokers(ctx, getProfileKeyFromRequest(r))
 	if err != nil {
 		sendJSONError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -125,7 +132,9 @@ func getDashboardConsumerGroupsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
 
-	result, err := dashboardProvider.ConsumerGroups(getProfileKeyFromRequest(r))
+	ctx, cancel := context.WithTimeout(r.Context(), kafkaReadTimeout)
+	defer cancel()
+	result, err := kafkaProviders.dashboardProvider.ConsumerGroups(ctx, getProfileKeyFromRequest(r))
 	if err != nil {
 		sendJSONError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -138,7 +147,9 @@ func getDashboardPartitionsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
 
-	result, err := dashboardProvider.Partitions(getProfileKeyFromRequest(r))
+	ctx, cancel := context.WithTimeout(r.Context(), kafkaReadTimeout)
+	defer cancel()
+	result, err := kafkaProviders.dashboardProvider.Partitions(ctx, getProfileKeyFromRequest(r))
 	if err != nil {
 		sendJSONError(w, err.Error(), http.StatusInternalServerError)
 		return

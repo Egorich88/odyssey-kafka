@@ -41,6 +41,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -62,7 +63,7 @@ type KafkaConnectionHealthResponse struct {
 //
 // Логика работы:
 //  1. Извлекает bootstrap из заголовка запроса.
-//  2. Создаёт конфигурацию Sarama с короткими таймаутами.
+//  2. Проверяет подключение через провайдер с короткими таймаутами.
 //  3. Пытается создать клиент и подключиться к Kafka.
 //  4. Запрашивает список топиков (дополнительная проверка).
 //  5. Возвращает JSON со статусом "connected" или "disconnected".
@@ -91,7 +92,9 @@ func getClusterHealthHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Health-check должен подтвердить не только TCP-соединение, но и ответ Kafka Admin API.
-	if err := brokerProvider.CheckConnection(bootstrap, brokers); err != nil {
+	ctx, cancel := context.WithTimeout(r.Context(), kafkaConnectTimeout)
+	defer cancel()
+	if err := kafkaProviders.brokerProvider.CheckConnection(ctx, bootstrap, brokers); err != nil {
 		_ = json.NewEncoder(w).Encode(KafkaConnectionHealthResponse{Status: "disconnected", Error: err.Error()})
 		return
 	}

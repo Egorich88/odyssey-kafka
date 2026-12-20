@@ -18,5 +18,3 @@ type kafkaAuthConfig struct {
 }
 
 type KafkaProfileValidator interface{ ValidateProfile(kafkaAuthConfig) error }
-
-var kafkaProfileValidator KafkaProfileValidator = SaramaProvider{}

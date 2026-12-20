@@ -101,44 +101,6 @@ func TestControllerQuorumCacheSingleFlight(t *testing.T) {
 	}
 }
 
-func quorumResponse(leader, epoch int32, voters, observers []int32) []byte {
-	b := qInt16(nil, 0)
-	b = append(b, 2)
-	b = qCompactString(b, "__cluster_metadata")
-	b = append(b, 2)
-	b = qInt32(b, 0)
-	b = qInt16(b, 0)
-	b = qInt32(b, leader)
-	b = qInt32(b, epoch)
-	b = append(b, make([]byte, 8)...)
-	for _, ids := range [][]int32{voters, observers} {
-		b = append(b, byte(len(ids)+1))
-		for _, id := range ids {
-			b = qInt32(b, id)
-			b = append(b, make([]byte, 8)...)
-			b = append(b, 0)
-		}
-	}
-	return append(b, 0, 0, 0)
-}
-func TestControllerQuorumDecoder(t *testing.T) {
-	b := quorumResponse(2, 5, []int32{1, 2, 3}, []int32{4})
-	q, err := decodeControllerQuorum(b, "A")
-	if err != nil || q.role("A", 2) != "active" || q.role("A", 4) != "broker" {
-		t.Fatal("некорректный разбор кворума")
-	}
-	for n := 0; n < len(b); n++ {
-		if _, err := decodeControllerQuorum(b[:n], "A"); err == nil {
-			t.Fatalf("принят обрезанный ответ %d", n)
-		}
-	}
-	for _, bad := range [][]byte{quorumResponse(-1, 5, []int32{1, 2, 3}, nil), quorumResponse(2, -1, []int32{1, 2, 3}, nil), quorumResponse(2, 5, []int32{1, 2, 2}, nil), {0, 0, 255, 255, 255, 255, 127}} {
-		if _, err := decodeControllerQuorum(bad, "A"); err == nil {
-			t.Fatal("невалидный кворум принят")
-		}
-	}
-}
-
 func TestControllerQuorumSaturatedSlotsRespectBudget(t *testing.T) {
 	for i := 0; i < cap(controllerQuorumSlots); i++ {
 		controllerQuorumSlots <- struct{}{}

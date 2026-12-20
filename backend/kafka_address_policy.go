@@ -127,7 +127,7 @@ func (p *kafkaAddressPolicy) DialContext(ctx context.Context, network, address s
 		if errors.As(err, &netError) && netError.Timeout() {
 			timeout = err
 		}
-		if observedBrokerStatus(nil, err) != brokerOffline {
+		if brokerProbeStatus(false, err) != brokerOffline {
 			allRefused = false
 		} else {
 			lastRefused = err

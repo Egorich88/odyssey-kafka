@@ -17,6 +17,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -177,7 +178,9 @@ func (ec *EventCollector) Stop() {
 }
 
 func (ec *EventCollector) getControllerAddress() string {
-	return eventMetadata.ControllerAddress(ec.bootstrap)
+	ctx, cancel := context.WithTimeout(context.Background(), kafkaReadTimeout)
+	defer cancel()
+	return kafkaProviders.eventMetadata.ControllerAddress(ctx, ec.bootstrap)
 }
 
 func (ec *EventCollector) addEvent(timeStr string, level EventLevel, source, key, format string, args ...any) {
@@ -261,7 +264,7 @@ func (ec *EventCollector) initState() {
 	}
 
 	// Сохраняем исходные состояния Group + Topic без генерации событий.
-	if rows, err := collectConsumerLagRows(ec.bootstrap); err == nil {
+	if rows, err := collectConsumerLagRows(context.Background(), ec.bootstrap); err == nil {
 		for _, row := range rows {
 			ec.prevGroupTopics[row.Group+"\\x00"+row.Topic] = row.Status
 		}
@@ -411,7 +414,7 @@ func (ec *EventCollector) collect() {
 	}
 
 	// ---- 5. Состояния Consumer Groups ----
-	if rows, rowsErr := collectConsumerLagRows(ec.bootstrap); rowsErr == nil {
+	if rows, rowsErr := collectConsumerLagRows(context.Background(), ec.bootstrap); rowsErr == nil {
 		seen := make(map[string]bool)
 
 		for _, row := range rows {
@@ -465,7 +468,9 @@ func (ec *EventCollector) collect() {
 }
 
 func (ec *EventCollector) getTopicPartitions(topic string) int32 {
-	client, err := topicReaders.OpenTopics(ec.bootstrap)
+	ctx, cancel := context.WithTimeout(context.Background(), kafkaReadTimeout)
+	defer cancel()
+	client, err := kafkaProviders.topicReaders.OpenTopics(ctx, ec.bootstrap)
 	if err != nil {
 		return 0
 	}
@@ -503,13 +508,15 @@ func (ec *EventCollector) observeBrokerStatuses(timeStr string, revision uint64,
 }
 
 func (ec *EventCollector) fetchConsumerLags(timeStr string) (map[string]int64, error) {
-	admin, revision, err := brokerObservationProvider.OpenObservation(ec.bootstrap, false)
+	ctx, cancel := context.WithTimeout(context.Background(), kafkaReadTimeout)
+	defer cancel()
+	admin, revision, err := kafkaProviders.brokerObservationProvider.OpenObservation(ctx, ec.bootstrap, false)
 	if err != nil {
 		return nil, err
 	}
 	defer admin.Close()
 
-	client, err := topicReaders.OpenTopics(ec.bootstrap)
+	client, err := kafkaProviders.topicReaders.OpenTopics(ctx, ec.bootstrap)
 	if err != nil {
 		return nil, err
 	}
@@ -549,7 +556,9 @@ func (ec *EventCollector) fetchConsumerLags(timeStr string) (map[string]int64, e
 }
 
 func (ec *EventCollector) fetchTopicOffsets() (map[string]int64, error) {
-	client, err := topicReaders.OpenTopics(ec.bootstrap)
+	ctx, cancel := context.WithTimeout(context.Background(), kafkaReadTimeout)
+	defer cancel()
+	client, err := kafkaProviders.topicReaders.OpenTopics(ctx, ec.bootstrap)
 	if err != nil {
 		return nil, err
 	}
@@ -579,11 +588,15 @@ func (ec *EventCollector) fetchTopicOffsets() (map[string]int64, error) {
 }
 
 func (ec *EventCollector) fetchTopicMetadata() (map[string]int16, error) {
-	return eventMetadata.TopicReplication(ec.bootstrap)
+	ctx, cancel := context.WithTimeout(context.Background(), kafkaReadTimeout)
+	defer cancel()
+	return kafkaProviders.eventMetadata.TopicReplication(ctx, ec.bootstrap)
 }
 
 func (ec *EventCollector) fetchTopicConfigs() (map[string]map[string]string, error) {
-	return eventMetadata.TopicConfigs(ec.bootstrap)
+	ctx, cancel := context.WithTimeout(context.Background(), kafkaReadTimeout)
+	defer cancel()
+	return kafkaProviders.eventMetadata.TopicConfigs(ctx, ec.bootstrap)
 }
 
 func (ec *EventCollector) GetEvents() []DashboardEvent {

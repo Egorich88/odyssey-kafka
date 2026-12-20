@@ -1,51 +1,41 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/IBM/sarama"
 )
 
 type policyTestAdmin struct {
-	sarama.ClusterAdmin
-	writes, lists, descriptions, configs, closes int
+	connections, writes, lists, descriptions, closes int
 }
 
-func (a *policyTestAdmin) CreateTopic(string, *sarama.TopicDetail, bool) error {
-	a.writes++
-	return nil
+func (a *policyTestAdmin) OpenTopicAdmin(context.Context, string) (TopicAdmin, error) {
+	a.connections++
+	return a, nil
 }
-func (a *policyTestAdmin) DeleteTopic(string) error { a.writes++; return nil }
-func (a *policyTestAdmin) AlterConfig(sarama.ConfigResourceType, string, map[string]*string, bool) error {
-	a.writes++
-	return nil
-}
-func (a *policyTestAdmin) ListTopics() (map[string]sarama.TopicDetail, error) {
+func (a *policyTestAdmin) Create(CreateTopicRequest) error               { a.writes++; return nil }
+func (a *policyTestAdmin) DeleteTopic(string) error                      { a.writes++; return nil }
+func (a *policyTestAdmin) UpdateConfig(string, map[string]*string) error { a.writes++; return nil }
+func (a *policyTestAdmin) List() ([]TopicMetadata, error) {
 	a.lists++
-	return map[string]sarama.TopicDetail{"test-topic": {NumPartitions: 1, ReplicationFactor: 1}}, nil
+	return []TopicMetadata{{Name: "test-topic", Partitions: 1, ReplicationFactor: 1}}, nil
 }
-func (a *policyTestAdmin) DescribeTopics([]string) ([]*sarama.TopicMetadata, error) {
+func (a *policyTestAdmin) Detail(name string) (*TopicDetailResponse, error) {
 	a.descriptions++
-	return []*sarama.TopicMetadata{{Name: "test-topic", Partitions: []*sarama.PartitionMetadata{{ID: 0, Leader: 1, Replicas: []int32{1}, Isr: []int32{1}}}}}, nil
-}
-func (a *policyTestAdmin) DescribeConfig(sarama.ConfigResource) ([]sarama.ConfigEntry, error) {
-	a.configs++
-	return []sarama.ConfigEntry{{Name: "retention.ms", Value: "60000"}}, nil
+	return &TopicDetailResponse{Name: name, Configs: map[string]string{"retention.ms": "60000"}}, nil
 }
 func (a *policyTestAdmin) Close() error { a.closes++; return nil }
-
 func setupPolicyTestAdmin(t *testing.T) (*policyTestAdmin, *int) {
 	t.Helper()
 	admin := &policyTestAdmin{}
-	connections := new(int)
-	oldFactory := newTopicsAdminClient
-	newTopicsAdminClient = func(string) (sarama.ClusterAdmin, error) { *connections++; return admin, nil }
-	t.Cleanup(func() { newTopicsAdminClient = oldFactory })
-	return admin, connections
+	old := kafkaProviders.topicAdministration
+	kafkaProviders.topicAdministration = admin
+	t.Cleanup(func() { kafkaProviders.topicAdministration = old })
+	return admin, &admin.connections
 }
 
 func policyTestMux() *http.ServeMux {
@@ -129,7 +119,7 @@ func TestKafkaMonitoringAndReadCapabilitiesRemainAvailable(t *testing.T) {
 			t.Fatalf("Чтение %s недоступно: %d", path, response.Code)
 		}
 	}
-	if admin.writes != 0 || admin.lists != 2 || admin.descriptions != 1 || admin.configs != 1 || admin.closes != 3 || *connections != 3 {
+	if admin.writes != 0 || admin.lists != 2 || admin.descriptions != 1 || admin.closes != 3 || *connections != 3 {
 		t.Fatal("Нарушена работа читающих операций или закрытие клиентов")
 	}
 	response := httptest.NewRecorder()

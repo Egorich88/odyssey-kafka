@@ -134,7 +134,7 @@ export default function ConsumerGroupsPage() {
      * =========================================================================
      */
 
-    const loadGroups = async (showToast = false) => {
+    const loadGroups = async (showToast = false, focusName?: string) => {
         const request = ++groupsRequest.current;
 
         if (!currentCluster?.brokers) {
@@ -158,7 +158,10 @@ export default function ConsumerGroupsPage() {
             if (activeProfile.current !== profileKey || request !== groupsRequest.current) return;
             setGroups(data);
 
-            if (showToast) {
+            if (focusName) {
+                setSelectedGroup(data.find(group => group.name === focusName) ?? null);
+                toast.success(odysseyI18n.t('interface.refreshed', { v0: focusName }));
+            } else if (showToast) {
 
                 toast.success(
                     odysseyI18n.t('interface.consumerGroupListRefreshed')
@@ -175,6 +178,7 @@ export default function ConsumerGroupsPage() {
 
             toast.error(message);
 
+            if (focusName) return;
             setGroups([]);
             setSelectedGroup(null);
             setSelectedDetails(null);
@@ -234,6 +238,7 @@ export default function ConsumerGroupsPage() {
         const loadDetails = async () => {
 
             setDetailsLoading(true);
+            setSelectedDetails(null);
 
             try {
 
@@ -278,7 +283,7 @@ export default function ConsumerGroupsPage() {
         };
 
     }, [
-        selectedGroup?.name,
+        selectedGroup,
         currentCluster?.id, currentCluster?.revision
     ]);
 
@@ -346,19 +351,10 @@ export default function ConsumerGroupsPage() {
             return;
         }
 
-        const selectedStillExists =
-            selectedGroup !== null &&
-            filteredGroups.some(
-                group =>
-                    group.name === selectedGroup.name
-            );
-
-        if (!selectedStillExists) {
-
-            setSelectedGroup(
-                filteredGroups[0]
-            );
-        }
+        // Даже при прежнем имени новый снимок списка требует свежих offsets.
+        const current = filteredGroups.find(group => group.name === selectedGroup?.name);
+        const next = current ?? filteredGroups[0];
+        if (next !== selectedGroup) setSelectedGroup(next);
 
     }, [
         filteredGroups,
@@ -478,64 +474,7 @@ export default function ConsumerGroupsPage() {
      * =========================================================================
      */
 
-    const handleRefreshGroup = async (
-        group: ConsumerGroup
-    ) => {
-
-        if (!currentCluster?.brokers) {
-
-            return;
-        }
-
-        try {
-
-            const [
-                groupsData,
-                details
-            ] = await Promise.all([
-
-                fetchConsumerGroups(
-                    currentCluster.id
-                ),
-
-                fetchConsumerGroupDetails(
-                    currentCluster.id,
-                    group.name
-                )
-            ]);
-
-            if (activeProfile.current !== profileKey) return;
-            setGroups(groupsData);
-
-            setSelectedDetails(details);
-
-            const updatedGroup =
-                groupsData.find(
-                    item =>
-                        item.name === group.name
-                );
-
-            if (updatedGroup) {
-
-                setSelectedGroup(
-                    updatedGroup
-                );
-            }
-
-            toast.success(
-                odysseyI18n.t('interface.refreshed', { v0: group.name })
-            );
-
-        } catch (error) {
-
-            toast.error(
-                error instanceof Error
-                    ? error.message
-                    : odysseyI18n.t('interface.couldNotRefreshGroup')
-            );
-        }
-    };
-
+    const handleRefreshGroup = (group: ConsumerGroup) => loadGroups(false, group.name);
 
     /**
      * =========================================================================

@@ -12,9 +12,15 @@ type BrokerNode struct {
 
 var errKafkaLeaderUnavailable = errors.New("Kafka leader unavailable")
 
+var errKafkaControllerUnavailable = errors.New("Kafka controller unavailable")
+var errKafkaMetadataIncomplete = errors.New("Kafka metadata incomplete")
+
 type BrokerMetadata interface {
 	Close() error
 	Nodes() []BrokerNode
+	// Поле controller_id из Metadata. В KRaft это может быть случайный живой брокер.
+	// Для назначения ролей требуется отдельный снимок кворума.
+	MetadataControllerID() (int32, error)
 	Quorum(context.Context) (string, *controllerQuorumSnapshot)
 	Topics() ([]string, error)
 	Partitions(string) ([]int32, error)
@@ -23,10 +29,8 @@ type BrokerMetadata interface {
 	LeaderNode(string, int32) (*BrokerNode, error)
 }
 type BrokerMetadataProvider interface {
-	OpenMetadata(profile string, healthTimeouts bool) (BrokerMetadata, uint64, error)
+	OpenMetadata(ctx context.Context, profile string, healthTimeouts bool) (BrokerMetadata, uint64, error)
 }
-
-var brokerMetadataProvider BrokerMetadataProvider = SaramaProvider{}
 
 type BrokerObservation interface {
 	GroupMetrics
@@ -34,7 +38,5 @@ type BrokerObservation interface {
 	RefreshDisk(brokerDiskProfile, map[brokerEndpoint]brokerStatus) <-chan struct{}
 }
 type BrokerObservationProvider interface {
-	OpenObservation(string, bool) (BrokerObservation, uint64, error)
+	OpenObservation(context.Context, string, bool) (BrokerObservation, uint64, error)
 }
-
-var brokerObservationProvider BrokerObservationProvider = SaramaProvider{}

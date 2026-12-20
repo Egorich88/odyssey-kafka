@@ -32,6 +32,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -237,13 +238,15 @@ func (lc *LagCollector) fetchConsumerLagsWithTopics() (
 	map[string]map[string]int64,
 	error,
 ) {
-	admin, err := groupMetricsProvider.OpenGroupMetrics(lc.bootstrap)
+	ctx, cancel := context.WithTimeout(context.Background(), kafkaReadTimeout)
+	defer cancel()
+	admin, err := kafkaProviders.groupMetricsProvider.OpenGroupMetrics(ctx, lc.bootstrap)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer admin.Close()
 
-	client, err := topicReaders.OpenTopics(lc.bootstrap)
+	client, err := kafkaProviders.topicReaders.OpenTopics(ctx, lc.bootstrap)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -325,14 +328,16 @@ func getConsumerLagState(bootstrap string) map[string]consumerLagSnapshot {
 
 // collectConsumerLagRows получает актуальные state, lag и метаданные
 // Consumer Groups одним проходом по Admin API.
-func collectConsumerLagRows(bootstrap string) ([]ConsumerLagRow, error) {
-	admin, err := groupMetricsProvider.OpenGroupMetrics(bootstrap)
+func collectConsumerLagRows(parent context.Context, bootstrap string) ([]ConsumerLagRow, error) {
+	ctx, cancel := context.WithTimeout(parent, kafkaReadTimeout)
+	defer cancel()
+	admin, err := kafkaProviders.groupMetricsProvider.OpenGroupMetrics(ctx, bootstrap)
 	if err != nil {
 		return nil, err
 	}
 	defer admin.Close()
 
-	client, err := topicReaders.OpenTopics(bootstrap)
+	client, err := kafkaProviders.topicReaders.OpenTopics(ctx, bootstrap)
 	if err != nil {
 		return nil, err
 	}
@@ -506,7 +511,7 @@ func GetConsumerLagHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	rows, rowsErr := collectConsumerLagRows(bootstrap)
+	rows, rowsErr := collectConsumerLagRows(r.Context(), bootstrap)
 	if rowsErr != nil {
 		log.Printf("[GetConsumerLagHandler] ошибка получения таблицы: %v", rowsErr)
 		rows = []ConsumerLagRow{}

@@ -17,6 +17,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"math"
@@ -242,7 +243,9 @@ func (tc *ThroughputCollector) collect() {
 // - map[TopicPartitionKey]int64 – текущие latest offsets (входящие)
 // - map[group]map[TopicPartitionKey]int64 – текущие committed offsets (исходящие)
 func (tc *ThroughputCollector) fetchDetailedMetrics() (map[TopicPartitionKey]int64, map[string]map[TopicPartitionKey]int64, error) {
-	client, err := topicReaders.OpenTopics(tc.bootstrap)
+	ctx, cancel := context.WithTimeout(context.Background(), kafkaReadTimeout)
+	defer cancel()
+	client, err := kafkaProviders.topicReaders.OpenTopics(ctx, tc.bootstrap)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -272,7 +275,7 @@ func (tc *ThroughputCollector) fetchDetailedMetrics() (map[TopicPartitionKey]int
 	}
 
 	// ----- 2. Собираем committed offsets (по группам) -----
-	admin, err := groupMetricsProvider.OpenGroupMetrics(tc.bootstrap)
+	admin, err := kafkaProviders.groupMetricsProvider.OpenGroupMetrics(ctx, tc.bootstrap)
 	if err != nil {
 		return messages, nil, err
 	}

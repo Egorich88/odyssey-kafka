@@ -40,6 +40,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -115,7 +116,9 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	client, metadataRevision, err := brokerMetadataProvider.OpenMetadata(bootstrap, true)
+	ctx, cancel := context.WithTimeout(r.Context(), kafkaReadTimeout)
+	defer cancel()
+	client, metadataRevision, err := kafkaProviders.brokerMetadataProvider.OpenMetadata(ctx, bootstrap, true)
 	if err != nil {
 		_ = json.NewEncoder(w).Encode(ClusterHealthResponse{
 			Status: "unknown",
@@ -125,7 +128,7 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 	defer client.Close()
 
 	brokers := client.Nodes()
-	clusterID, quorum := client.Quorum(r.Context())
+	clusterID, quorum := client.Quorum(ctx)
 
 	healthBrokers := make([]HealthBrokerInfo, 0, len(brokers))
 	brokerByID := make(map[int32]int, len(brokers))
@@ -183,7 +186,7 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 	underMinComplete := true
 	var topicConfigs map[string]map[string]string
 	if len(topics) > 0 {
-		topicConfigs, err = topicConfigSnapshots.get(bootstrap, clusterID, metadataRevision, topics)
+		topicConfigs, err = topicConfigSnapshots.get(ctx, bootstrap, clusterID, metadataRevision, topics)
 		if err != nil {
 			underMinComplete = false
 		}
@@ -196,6 +199,10 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	for _, topic := range topics {
+		if ctx.Err() != nil {
+			partitionStateUnknown = true
+			break
+		}
 		partitions, err := client.Partitions(topic)
 		if err != nil {
 			partitionStateUnknown = true
@@ -275,7 +282,17 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Consumer Group состояние.
-	admin, revision, groupErr := brokerObservationProvider.OpenObservation(bootstrap, true)
+	var admin BrokerObservation
+	revision := metadataRevision
+	var groupErr error
+	// Если снимок уже содержит клиент, повторный запрос Metadata не нужен.
+	if snapshot, ok := client.(interface {
+		observation(context.Context) BrokerObservation
+	}); ok {
+		admin = snapshot.observation(ctx)
+	} else {
+		admin, revision, groupErr = kafkaProviders.brokerObservationProvider.OpenObservation(ctx, bootstrap, true)
+	}
 	var groups map[string]string
 	var statuses map[brokerEndpoint]brokerStatus
 	diskOwnsClient := false
@@ -286,9 +303,7 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}()
 		groups, statuses, groupErr = admin.Groups()
-		if groupErr != nil {
-			groups = nil
-		}
+
 	}
 
 	rebalancingGroups := 0
@@ -296,8 +311,13 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 	deadGroups := 0
 
 	for groupName := range groups {
+		if ctx.Err() != nil {
+			groupErr = ctx.Err()
+			break
+		}
 		description, describeErr := admin.Measurement(groupName)
 		if describeErr != nil || description == nil {
+			groupErr = errKafkaMetadataIncomplete
 			continue
 		}
 
@@ -312,7 +332,7 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_, currentRevision := kafkaAuthProfileSnapshot(bootstrap)
-	if metadataRevision != revision || revision != currentRevision || r.Context().Err() != nil {
+	if metadataRevision != revision || revision != currentRevision || ctx.Err() != nil {
 		statuses = nil
 	} else {
 		profile := brokerDiskProfile{bootstrap: bootstrap, revision: revision}
@@ -326,7 +346,7 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 				case <-done:
 					disks = overviewBrokerDisks.get(profile, time.Now())
 				case <-timer.C:
-				case <-r.Context().Done():
+				case <-ctx.Done():
 				}
 				timer.Stop()
 			}
@@ -341,7 +361,7 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 			broker.DiskUsage, broker.DiskTotal = disk.usedGiB, disk.totalGiB
 		}
 	}
-	if _, latestRevision := kafkaAuthProfileSnapshot(bootstrap); latestRevision != metadataRevision || r.Context().Err() != nil {
+	if _, latestRevision := kafkaAuthProfileSnapshot(bootstrap); latestRevision != metadataRevision || ctx.Err() != nil {
 		assignments = nil
 		quorum = nil
 		for i := range healthBrokers {
@@ -352,7 +372,7 @@ func getDashboardHealthHandler(w http.ResponseWriter, r *http.Request) {
 	onlineBrokers, networkProblems := applyBrokerStatuses(healthBrokers, statuses)
 	var underMinValue *int
 	_, latestHealthRevision := kafkaAuthProfileSnapshot(bootstrap)
-	if underMinComplete && !partitionStateUnknown && latestHealthRevision == metadataRevision && r.Context().Err() == nil {
+	if underMinComplete && !partitionStateUnknown && latestHealthRevision == metadataRevision && ctx.Err() == nil {
 		underMinValue = &underMinCount
 	}
 	status := "healthy"

@@ -1,5 +1,7 @@
 package main
 
+import "context"
+
 type GroupReader interface {
 	Names() (map[string]string, error)
 	Summary(string) (ConsumerGroupSummary, error)
@@ -7,7 +9,5 @@ type GroupReader interface {
 	Close()
 }
 type ConsumerGroupsProvider interface {
-	OpenGroups(string) (GroupReader, error)
+	OpenGroups(context.Context, string) (GroupReader, error)
 }
-
-var groupProvider ConsumerGroupsProvider = SaramaProvider{}
