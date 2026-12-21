@@ -15,18 +15,14 @@
 
 
 **Odyssey** is a modern, lightweight web interface **Kafka Monitoring & Management** for visual administration of Apache Kafka.
-Built with Go and React from scratch: from console utilities to a production-ready microservice with automated CI/CD, containerization, release notifications and Kubernetes orchestration.
+Built with Go and React from scratch: from console utilities to a production-ready microservice with automated CI/CD, containerization, release notifications and example Kubernetes manifests.
 
 > The project was previously called Kafka System Control (KSC).
 > The new name — Odyssey — reflects the essence of the tool: to be a reliable helm and map for the engineer in the stormy sea of Apache Kafka data.
 
 ### 📌 What Makes Odyssey Special?
 
-When you look at alternatives like *UI for Apache Kafka*, *AKHQ*, or *Conductor*, you run into the need to deploy heavy enterprise platforms or resource-hungry JVM environments.
-
-**Odyssey's key difference is that it works absolutely "out of the box."**
-
-The tool is written in Go and React, which makes it incredibly lightweight, fast, and free of any Java runtime requirement. Just spin up two ready-made Docker images — and you have a fully-featured, responsive console for comprehensive analysis, real-time monitoring, and precise management of your Kafka clusters.
+The standard Go backend runs without Java. For Kafka and JVM monitoring over JMX, choose the [backend with the Java helper](docs/en/jmx.md). Both variants serve the same React application.
 
 
 ## 🌊 Why Odyssey
@@ -50,7 +46,7 @@ Positioning Odyssey as **Kafka Monitoring & Management** immediately states that
 ## Odyssey Core features
 
 - Russian and English UI, light and dark themes, Kafka profile switching, and a permanent Sidebar documentation link.
-- Overview, Brokers, Topics, Consumer Groups, message search, and Kafka ACLs.
+- Overview, Brokers, Topics, Consumer Groups, offsets, lag, and message search.
 - Optional [Linux monitoring over SSH](docs/en/guide.md#linux-monitoring-over-ssh) with metric history, connection diagnostics, and Kafka process information.
 - PLAINTEXT, mTLS, and SASL PLAIN or SCRAM over TLS. GSSAPI is temporarily disabled.
 - A local owner account, server sessions, encrypted profiles, and a server-side Kafka address policy.
@@ -63,14 +59,19 @@ Open About in Settings for documentation and release history. The Brokers page s
 
 ## 🏗️ Architecture
 
-<img width="1536" height="1024" alt="Архитектура Odyssey_ Kafka и инфраструктура" src="https://github.com/user-attachments/assets/aa5e249e-2fc9-4601-b9cb-46bccfe3d673" />
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.svg">
+  <img src="docs/assets/architecture.svg" width="100%" alt="Odyssey Community Edition — runtime and delivery">
+</picture>
+
+[Architecture and data flows](https://egorich88.github.io/odyssey-kafka/en/architecture/) · [Dark SVG](docs/assets/architecture.svg) · [Light SVG](docs/assets/architecture-light.svg)
 
 | Component | Technologies |
 |---|---|
 | **Frontend** | React, Vite, TypeScript, CSS |
 | **Backend** | Go, franz-go / kadm, net/http |
 | **Infrastructure** | Docker, Docker Compose, GitHub Actions, Docker Hub, Terraform, Yandex Cloud |
-| **Orchestration** | Kubernetes (Yandex Managed Kubernetes) |
+| **Orchestration** | Kubernetes example manifests |
 | **Notifications** | Telegram Bot API, MAX Bot API |
 
 ## Quick start
@@ -92,11 +93,11 @@ After activating HTTPS and verifying the local CA fingerprint (SHA-256), create 
 
 ## 🔁 CI/CD (GitHub Actions)
 
-The workflow is split into three independent automated stages:
+CI/CD jobs
 
-- **verify** — triggered on any push to the `main` branch. Validates the build of backend and frontend components without publishing artifacts.
-- **release** — runs strictly when a version tag `v*` is created. Builds and pushes production images to Docker Hub, generates GitHub Release.
-- 🧪 **deploy-to-kubernetes** — manual deployment scenario via `workflow_dispatch` with the `deploy=true` flag.
+- **verify** — runs on pushes to `main` subject to path filters. Validates the build of backend and frontend components without publishing artifacts.
+- **release** — runs on a version tag `v*`. Builds and pushes production images to Docker Hub, generates GitHub Release.
+- 🧪 **deploy-to-kubernetes** — manual deployment scenario via `workflow_dispatch` on a tag with `deploy=true` after the `release` job succeeds.
 
 Official images:
 - `egorich27/kafka-control-backend`
@@ -104,15 +105,11 @@ Official images:
 
 ## 🔔 Release Notifications
 
-When a new `v*` tag is pushed, a notification is automatically sent to two channels of **"Odyssey - Kafka Monitoring & Management"**:
+After a successful release workflow, Release Notifier reads the published GitHub Release and sends the summary to Telegram and MAX. It attaches `docs/screenshots/<tag>.png` when available.
 
-<img src="https://cdn.simpleicons.org/telegram/26A5E4" width="16" height="16" alt="Telegram"> **Telegram** — message with changelog and release screenshot.
+<img src="https://cdn.simpleicons.org/telegram/26A5E4" width="16" height="16" alt="Telegram"> **Telegram**
 
-<img src="https://github.com/user-attachments/assets/884de16b-5e86-4109-896c-19292cfd9d7e" width="16" height="16" alt="MAX" /> **MAX** — message with changelog and attached image.
-
-Notifications are generated from commits between the previous and the current tag.
-Screenshots are stored in `docs/screenshots/` and matched by name equal to the
-tag (e.g. `v4.2.24.png`).
+<img src="https://github.com/user-attachments/assets/884de16b-5e86-4109-896c-19292cfd9d7e" width="16" height="16" alt="MAX" /> **MAX**
 
 ## 📦 Releases
 

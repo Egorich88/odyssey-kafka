@@ -13,7 +13,7 @@ Use one or more bootstrap addresses and choose the authentication mode for the l
 | Topics | Topics, partitions, and configuration. Mutations require owner authorization and Kafka permissions. |
 | Consumer Groups | Group state, members, offsets, and lag when available. |
 | Search | Reads messages from the selected topic using the configured search parameters. |
-| ACL | Shows and manages Kafka authorization rules when broker permissions allow it. |
+| ACL | Placeholder. Odyssey cannot list or edit Kafka ACLs. Broker permissions still apply. |
 
 ## Monitoring and troubleshooting
 
