@@ -10,7 +10,7 @@
 docker compose -f docker-compose.yml -f compose.jmx.yml up -d --build backend-service
 ```
 
-Для опубликованного образа задайте `ODYSSEY_JMX_IMAGE=egorich27/kafka-control-backend:v4.4.4-jmx` и используйте те же Compose-файлы с `up -d --pull always --no-build backend-service`. Сохраняйте имя своего Compose-проекта и конфигурацию томов. В Kubernetes или OpenShift укажите этот образ у существующего backend и добавьте его переменные окружения. Входящий порт JMX у Odyssey отсутствует. NetworkPolicy должна разрешать исходящие подключения к двум портам брокера.
+Для опубликованного образа задайте `ODYSSEY_JMX_IMAGE=egorich27/kafka-control-backend:v4.4.5-jmx` и используйте те же Compose-файлы с `up -d --pull always --no-build backend-service`. Сохраняйте имя своего Compose-проекта и конфигурацию томов. В Kubernetes или OpenShift укажите этот образ у существующего backend и добавьте его переменные окружения. Входящий порт JMX у Odyssey отсутствует. NetworkPolicy должна разрешать исходящие подключения к двум портам брокера.
 
 ## Настройка брокера
 

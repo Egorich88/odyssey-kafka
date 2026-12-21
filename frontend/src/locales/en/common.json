@@ -103,7 +103,7 @@
     "stale": "Measurements are stale",
     "pending": "Awaiting poll",
     "title": "Kafka and JVM monitoring over JMX",
-    "variant": "This installation needs the JMX backend variant. Choose the Odyssey image for this version with the -jmx suffix. For this release, set ODYSSEY_JMX_IMAGE=egorich27/kafka-control-backend:v4.4.4-jmx and include compose.jmx.yml after docker-compose.yml; use --no-build.",
+    "variant": "This installation needs the JMX backend variant. Choose the Odyssey image for this version with the -jmx suffix. For this release, set ODYSSEY_JMX_IMAGE=egorich27/kafka-control-backend:v4.4.5-jmx and include compose.jmx.yml after docker-compose.yml; use --no-build.",
     "enabled": "Collect JMX metrics",
     "registryPort": "RMI registry port",
     "serverPort": "RMI server port",

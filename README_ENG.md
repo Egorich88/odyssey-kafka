@@ -1,11 +1,13 @@
 <!-- readme-en:start -->
-<img width="1254" height="1254" alt="Startt" src="https://github.com/user-attachments/assets/834dcd94-cf62-42b7-97d7-055ec4a46647" />
+<img width="1254" height="1254" alt="Odyssey" src="https://github.com/user-attachments/assets/834dcd94-cf62-42b7-97d7-055ec4a46647" />
 
 # Odyssey
 
 [Русский](README.md) | **English**
 
 [Kafka and JVM monitoring over JMX](docs/en/jmx.md) is available in the optional JMX backend variant of Open Source Core.
+
+[Latest stable release](https://github.com/Egorich88/odyssey-kafka/releases/latest) · [Backend & JMX](https://hub.docker.com/r/egorich27/kafka-control-backend) · [Frontend](https://hub.docker.com/r/egorich27/kafka-control-frontend)
 
 ## Docker Hub Statistics
 
@@ -77,6 +79,16 @@ Use the source tree for the target tag and follow the [Docker HTTPS setup guide]
 
 Preserve private volumes and the separate encryption key during upgrades. If older profiles still live in the browser, migrate them on the original origin first.
 
+
+For localhost, run these commands from the release source directory with Docker Compose v2.
+
+```bash
+export COMPOSE_PROJECT_NAME=odyssey
+docker compose --profile setup build
+docker compose up -d https-local-init
+```
+
+After activating HTTPS and verifying the local CA fingerprint (SHA-256), create the owner once with `docker compose --profile setup run --rm owner-init`.
 
 ## 🔁 CI/CD (GitHub Actions)
 

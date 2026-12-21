@@ -17,7 +17,6 @@ const LICENSE_SPDX = "Apache-2.0";
 
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
 const ASSETS_DIR = path.join(REPO_ROOT, ".github", "assets");
-const PACKAGE_JSON_PATH = path.join(REPO_ROOT, "frontend", "package.json");
 
 interface IconPaths {
     dockerhub: string;
@@ -111,15 +110,25 @@ const ICONS: IconPaths = {
 /* ---------- DOCKER HUB API ---------- */
 
 async function fetchRepository(repository: string): Promise<RepositoryResponse> {
-    const response = await fetch(
-        `https://hub.docker.com/v2/repositories/${repository}/`
-    );
-
-    if (!response.ok) {
-        throw new Error(`Docker Hub API error: ${repository}`);
+    const data = await jsonHub(repository, "");
+    if (data.namespace + "/" + data.name !== repository ||
+        !Number.isSafeInteger(data.pull_count) || data.pull_count <= 0 ||
+        !Number.isFinite(Date.parse(data.last_updated))) {
+        throw new Error("Invalid Docker Hub statistics: " + repository);
     }
+    return data as RepositoryResponse;
+}
 
-    return await response.json() as RepositoryResponse;
+async function jsonHub(repository: string, suffix: string) {
+    const response = await fetch("https://hub.docker.com/v2/repositories/" + repository + "/" + suffix,
+        { signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error("Docker Hub " + response.status + ": " + repository + suffix);
+    return response.json();
+}
+
+async function checkImage(repository: string, tag: string) {
+    const data = await jsonHub(repository, "tags/" + tag + "/");
+    if (data.name !== tag || !data.images?.length) throw new Error("Missing image: " + tag);
 }
 
 /* ---------- GITHUB API ---------- */
@@ -141,9 +150,9 @@ async function fetchWorkflowStatus(): Promise<GitHubWorkflowRuns["workflow_runs"
     const url =
         `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}` +
         `/actions/workflows/${GITHUB_WORKFLOW_FILE}/runs` +
-        `?branch=${GITHUB_BRANCH}&per_page=1`;
+        `?branch=${GITHUB_BRANCH}&event=push&status=completed&per_page=1`;
 
-    const response = await fetch(url, { headers: githubHeaders() });
+    const response = await fetch(url, { headers: githubHeaders(), signal: AbortSignal.timeout(15000) });
 
     if (!response.ok) {
         console.warn(`⚠️  GitHub workflow runs not found (${response.status})`);
@@ -166,23 +175,6 @@ function formatPulls(value: number): string {
     return value.toString();
 }
 
-function relativeTime(dateString: string): string {
-    const now = new Date();
-    const updated = new Date(dateString);
-
-    const diff = Math.floor((now.getTime() - updated.getTime()) / 1000);
-
-    const minute = 60;
-    const hour = 3600;
-    const day = 86400;
-
-    if (diff < minute) return "Updated just now";
-    if (diff < hour)   return `Updated ${Math.floor(diff / minute)} min ago`;
-    if (diff < day)    return `Updated ${Math.floor(diff / hour)} hours ago`;
-
-    return `Updated ${Math.floor(diff / day)} days ago`;
-}
-
 function assertIconExists(filePath: string, label: string): void {
     if (!fs.existsSync(filePath)) {
         throw new Error(`Asset not found: ${label} → ${filePath}`);
@@ -193,44 +185,19 @@ function estimateTextWidth(text: string, fontSize: number): number {
     return Math.ceil(text.length * fontSize * 0.62);
 }
 
-/* ---------- VERSION RESOLUTION (гибрид) ---------- */
-
-function readPackageVersion(): string | null {
-    if (!fs.existsSync(PACKAGE_JSON_PATH)) {
-        console.warn(`⚠️  package.json not found at: ${PACKAGE_JSON_PATH}`);
-        return null;
-    }
-
-    try {
-        const pkg = JSON.parse(fs.readFileSync(PACKAGE_JSON_PATH, "utf8")) as {
-            version?: string;
-        };
-        return pkg.version ?? null;
-    } catch (e) {
-        console.warn(`⚠️  Failed to parse ${PACKAGE_JSON_PATH}:`, e);
-        return null;
-    }
+// Источник версии — последний опубликованный стабильный релиз.
+async function stableRelease() {
+    const response = await fetch("https://api.github.com/repos/Egorich88/odyssey-kafka/releases/latest",
+        { headers: githubHeaders(), signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error("GitHub release " + response.status);
+    const release = await response.json();
+    const tag = release.tag_name;
+    if (release.draft || release.prerelease || !release.published_at ||
+        !/^v\d+\.\d+\.\d+$/.test(tag)) throw new Error("Invalid release");
+    await Promise.all([checkImage(FRONTEND_REPO, tag), checkImage(BACKEND_REPO, tag),
+        checkImage(BACKEND_REPO, tag + "-jmx")]);
+    return tag;
 }
-
-function normalizeTag(tag: string): string {
-    return tag.startsWith("v") ? tag : `v${tag}`;
-}
-
-function resolveVersion(): { value: string; source: "release" | "package.json" } | null {
-    const releaseTag = process.env.RELEASE_TAG?.trim();
-    if (releaseTag) {
-        return { value: normalizeTag(releaseTag), source: "release" };
-    }
-
-    const pkgVersion = readPackageVersion();
-    if (pkgVersion) {
-        return { value: normalizeTag(pkgVersion), source: "package.json" };
-    }
-
-    return null;
-}
-
-/* ---------- BADGE BUILDER ---------- */
 
 interface BadgeSpec {
     label: string;
@@ -363,6 +330,7 @@ ${parts.join("\n")}
 
 /* ---------- MAIN ---------- */
 
+const tag = await stableRelease();
 const frontend = await fetchRepository(FRONTEND_REPO);
 const backend  = await fetchRepository(BACKEND_REPO);
 
@@ -384,7 +352,7 @@ const frontendInfo: RepoInfo = {
     title: "kafka-control-frontend",
     repository: `${frontend.namespace}/${frontend.name}`,
     pulls: formatPulls(frontend.pull_count),
-    updated: relativeTime(frontend.last_updated),
+    updated: tag,
     accent: "#1D63ED",
     hubUrl: "https://hub.docker.com/r/egorich27/kafka-control-frontend"
 };
@@ -393,7 +361,7 @@ const backendInfo: RepoInfo = {
     title: "kafka-control-backend",
     repository: `${backend.namespace}/${backend.name}`,
     pulls: formatPulls(backend.pull_count),
-    updated: relativeTime(backend.last_updated),
+    updated: tag + " / " + tag + "-jmx",
     accent: "#8B5CF6",
     hubUrl: "https://hub.docker.com/r/egorich27/kafka-control-backend"
 };
@@ -411,22 +379,16 @@ badges.push({
 });
 
 /* --- RELEASE --- */
-const version = resolveVersion();
-if (version) {
-    console.log(`ℹ️  Version source: ${version.source} → ${version.value}`);
-    badges.push({
-        label: "RELEASE",
-        value: version.value,
-        valueColor: "#238636",
-        href: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases`
-    });
-} else {
-    console.warn("⚠️  Version not resolved — RELEASE badge skipped");
-}
+badges.push({
+    label: "RELEASE",
+    value: tag,
+    valueColor: "#238636",
+    href: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases`
+});
 
 /* --- CI/CD --- */
 const workflowRun = await fetchWorkflowStatus();
-if (workflowRun) {
+if (workflowRun && /^https:\/\/github\.com\/Egorich88\/odyssey-kafka\/actions\/runs\/\d+$/i.test(workflowRun.html_url)) {
     const concl = workflowRun.conclusion ?? workflowRun.status;
     const isOk = concl === "success";
     const isBad = concl === "failure" || concl === "cancelled";
@@ -450,7 +412,7 @@ if (workflowRun) {
         href: workflowRun.html_url
     });
 } else {
-    console.warn("⚠️  Workflow run not found — CI/CD badge skipped");
+    throw new Error("Missing CI status");
 }
 
 const badgeRowSvg = buildBadgeRow(badges, SVG_WIDTH / 2, BADGE_Y);

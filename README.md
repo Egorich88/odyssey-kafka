@@ -1,11 +1,13 @@
 <!-- readme-ru:start -->
-<img width="1254" height="1254" alt="Startt" src="https://github.com/user-attachments/assets/834dcd94-cf62-42b7-97d7-055ec4a46647" />
+<img width="1254" height="1254" alt="Odyssey" src="https://github.com/user-attachments/assets/834dcd94-cf62-42b7-97d7-055ec4a46647" />
 
-# ODYSSEY 
+# Odyssey
 
 **Русский** | [English](README_ENG.md)
 
 [Мониторинг Kafka и JVM через JMX](docs/jmx.md) входит в опциональный вариант backend Open Source Core.
+
+[Последняя стабильная версия](https://github.com/Egorich88/odyssey-kafka/releases/latest) · [Backend & JMX](https://hub.docker.com/r/egorich27/kafka-control-backend) · [Frontend](https://hub.docker.com/r/egorich27/kafka-control-frontend)
 
 ## Docker Hub Statistics
 
@@ -79,6 +81,16 @@
 Для обновления сохраните приватные тома и отдельный ключ. Если профили ещё находятся в браузере, сначала выполните [миграцию на прежнем origin](docs/security-owner-migration.md).
 
 
+Из корня исходников релиза с Docker Compose v2 для localhost выполните следующие команды.
+
+```bash
+export COMPOSE_PROJECT_NAME=odyssey
+docker compose --profile setup build
+docker compose up -d https-local-init
+```
+
+После активации HTTPS и сверки SHA-256 локального CA создайте владельца один раз командой `docker compose --profile setup run --rm owner-init`.
+
 ## 🔁 CI/CD (GitHub Actions)
 
 Workflow разделен на три независимых автоматизированных шага:
@@ -102,7 +114,7 @@ Workflow разделен на три независимых автоматиз�
 
 ## 📦 Релизы
 Вся история версий доступна на странице
-Releases.
+[Releases](https://github.com/Egorich88/odyssey-kafka/releases).
 
 Каждый релиз включает:
 
