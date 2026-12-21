@@ -194,6 +194,10 @@ async function stableRelease() {
     const tag = release.tag_name;
     if (release.draft || release.prerelease || !release.published_at ||
         !/^v\d+\.\d+\.\d+$/.test(tag)) throw new Error("Invalid release");
+    if (process.env.GITHUB_EVENT_NAME === "workflow_run" && process.env.RELEASE_TAG !== tag) {
+        console.log("Пропуск запуска для неактуального тега");
+        process.exit(0);
+    }
     await Promise.all([checkImage(FRONTEND_REPO, tag), checkImage(BACKEND_REPO, tag),
         checkImage(BACKEND_REPO, tag + "-jmx")]);
     return tag;
@@ -361,7 +365,7 @@ const backendInfo: RepoInfo = {
     title: "kafka-control-backend",
     repository: `${backend.namespace}/${backend.name}`,
     pulls: formatPulls(backend.pull_count),
-    updated: tag + " / " + tag + "-jmx",
+    updated: tag,
     accent: "#8B5CF6",
     hubUrl: "https://hub.docker.com/r/egorich27/kafka-control-backend"
 };
@@ -747,6 +751,12 @@ Downloads
     fill="${COLOR_MUTED}">
 ${backendInfo.updated}
 </text>
+
+<g transform="translate(${CARD_RIGHT_X + 218}, 289)" font-family="Segoe UI">
+    <rect width="138" height="23" rx="8" fill="#251E40" stroke="${backendInfo.accent}"/>
+    <text x="69" y="16" text-anchor="middle" font-size="13" font-weight="600" fill="#C4B5FD">JMX · ${tag}-jmx</text>
+    <text x="148" y="16" font-size="13" fill="${COLOR_MUTED_SOFT}">Shared pulls</text>
+</g>
 
 <a xlink:href="${backendInfo.hubUrl}" target="_blank">
     <rect

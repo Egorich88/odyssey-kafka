@@ -15,26 +15,10 @@
 name: Update Docker Hub Card
 
 on:
-  schedule:
-    - cron: "17 0,6,12,18 * * *"
-
-  release:
-    types: [published]
-
+  workflow_run:
+    workflows: ["CI/CD для Odyssey"]
+    types: [completed]
   workflow_dispatch:
-
-  push:
-    branches: [main]
-    paths:
-      - ".github/scripts/**"
-      - ".github/workflows/dockerhub-card.yml"
-      - ".github/assets/dockerhub-logo.png"
-      - ".github/assets/frontend-icon.png"
-      - ".github/assets/backend-icon.png"
-      - ".github/assets/logo.png"
-      - ".github/assets/Comfortaa.woff2"
-      - ".github/assets/OdysseyDisplay.woff2"
-      - "frontend/package.json"
 
 permissions:
   contents: write
@@ -46,6 +30,14 @@ concurrency:
 
 jobs:
   update-card:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
+    timeout-minutes: 5
     runs-on: ubuntu-latest
 
     steps:
@@ -57,13 +49,13 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Generate Docker Hub card
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: npx --yes tsx .github/scripts/dockerhub-card.ts
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+        run: node .github/scripts/dockerhub-card.ts
 
       - name: Commit updated card
         run: |

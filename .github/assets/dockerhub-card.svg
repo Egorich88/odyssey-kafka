@@ -178,7 +178,7 @@ egorich27/kafka-control-frontend
     font-family="Segoe UI"
     font-weight="700"
     fill="#FFFFFF">
-14.1K
+14.3K
 </text>
 
 <text
@@ -202,7 +202,7 @@ Downloads
     font-size="13"
     font-family="Segoe UI"
     fill="#8B949E">
-v4.4.4
+v4.4.5
 </text>
 
 <a xlink:href="https://hub.docker.com/r/egorich27/kafka-control-frontend" target="_blank">
@@ -293,7 +293,7 @@ egorich27/kafka-control-backend
     font-family="Segoe UI"
     font-weight="700"
     fill="#FFFFFF">
-15.2K
+15.4K
 </text>
 
 <text
@@ -317,8 +317,14 @@ Downloads
     font-size="13"
     font-family="Segoe UI"
     fill="#8B949E">
-v4.4.4 / v4.4.4-jmx
+v4.4.5
 </text>
+
+<g transform="translate(782, 289)" font-family="Segoe UI">
+    <rect width="138" height="23" rx="8" fill="#251E40" stroke="#8B5CF6"/>
+    <text x="69" y="16" text-anchor="middle" font-size="13" font-weight="600" fill="#C4B5FD">JMX · v4.4.5-jmx</text>
+    <text x="148" y="16" font-size="13" fill="#9CA3AF">Shared pulls</text>
+</g>
 
 <a xlink:href="https://hub.docker.com/r/egorich27/kafka-control-backend" target="_blank">
     <rect
@@ -449,11 +455,11 @@ RELEASE
         font-family="Segoe UI, sans-serif"
         font-weight="700"
         fill="#FFFFFF">
-v4.4.4
+v4.4.5
 </text>
 </a>
 
-<a xlink:href="https://github.com/Egorich88/odyssey-kafka/actions/runs/50592283293" target="_blank">
+<a xlink:href="https://github.com/Egorich88/odyssey-kafka/actions/runs/50779629085" target="_blank">
     <rect
         x="664"
         y="364"
