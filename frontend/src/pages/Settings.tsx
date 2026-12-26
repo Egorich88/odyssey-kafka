@@ -1,3 +1,4 @@
+import MetricStorageSettings from "../security/MetricStorageSettings";
 import { useLanguage } from '../contexts/LanguageContext';
 import MonitoringSettings from "../security/MonitoringSettings";
 import HttpsSettings from '../security/HttpsSettings';
@@ -193,6 +194,7 @@ export default function Settings() {
         <HttpsSettings />
         <MonitoringSettings />
         <JmxSettings />
+        <MetricStorageSettings />
       <section className="settings-release-section" aria-labelledby="release-title">
         <div className="settings-release-row">
           <div className="release-heading">

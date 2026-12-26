@@ -31,6 +31,7 @@ import (
 // =============================================================================
 
 type DashboardThroughputPoint struct {
+	historicalFields
 	Time      string  `json:"time"`
 	Timestamp int64   `json:"timestamp"`
 	Incoming  float64 `json:"incoming"`
@@ -100,7 +101,7 @@ type TopicPartitionKey struct {
 }
 
 type ThroughputCollector struct {
-	buffer    *ThroughputRingBuffer
+	buffer    hotHistory[DashboardThroughputPoint]
 	bootstrap string
 	lastTime  time.Time
 	mu        sync.Mutex
@@ -237,6 +238,7 @@ func (tc *ThroughputCollector) collect() {
 		Outgoing:  outgoingRate,
 	}
 	tc.buffer.Add(point)
+	persistentMetrics.submitTimed(tc.bootstrap, "throughput", "cluster", time.UnixMilli(point.Timestamp), point, elapsed, nil)
 }
 
 // fetchDetailedMetrics возвращает:
@@ -345,6 +347,11 @@ func getDashboardThroughputHandler(w http.ResponseWriter, r *http.Request) {
 		sendJSONError(w, "Bootstrap server not provided", http.StatusBadRequest)
 		return
 	}
+	from, to := metricRange(r)
+	if to.IsZero() {
+		sendJSONError(w, "Некорректный диапазон истории", http.StatusBadRequest)
+		return
+	}
 	ensureCollectorForBootstrap(bootstrap)
 	collectorMu.RLock()
 	collector := collectorByBootstrap[bootstrap]
@@ -353,15 +360,8 @@ func getDashboardThroughputHandler(w http.ResponseWriter, r *http.Request) {
 		sendJSONError(w, "Сборщик метрик не инициализирован", http.StatusInternalServerError)
 		return
 	}
-	from, to := metricRange(r)
-	allPoints := collector.GetPoints()
-	points := make([]DashboardThroughputPoint, 0, len(allPoints))
-	for _, point := range allPoints {
-		stamp := time.UnixMilli(point.Timestamp)
-		if point.Timestamp == 0 || (!stamp.Before(from) && !stamp.After(to)) {
-			points = append(points, point)
-		}
-	}
+	points := windowPoints(collector.GetPoints(), historyWindow{from, to}, func(p DashboardThroughputPoint) int64 { return p.Timestamp }, true)
+	points = mergedHistory(r.Context(), persistentMetrics, bootstrap, "throughput", "cluster", historyWindow{from, to}, points)
 	response := DashboardThroughputResponse{Points: points}
 	_ = json.NewEncoder(w).Encode(response)
 }

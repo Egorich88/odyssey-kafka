@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"os"
@@ -21,6 +22,7 @@ const jmxClassPath = "/opt/odyssey/jmx"
 const jmxJava = "/opt/java/openjdk/bin/java"
 
 type jmxSample struct {
+	historicalFields
 	BrokerID  int32              `json:"brokerId"`
 	At        time.Time          `json:"at"`
 	Batch     time.Time          `json:"batch"`
@@ -172,17 +174,20 @@ func (m *monitorService) startJMX(ctx context.Context, p storedKafkaProfile, t j
 		now := time.Now().UTC()
 		point.At, point.Batch = now, batch
 		m.mu.Lock()
-		defer m.mu.Unlock()
 		job.cancel = nil
 		current, ok := m.store.profile(p.ID)
 		if !ok || current.Revision != p.Revision || m.jmx.jobs[key][t.BrokerID] != job {
+			m.mu.Unlock()
 			done <- "revisionChanged"
 			return
 		}
 		interval := time.Duration(p.JMX.IntervalSeconds) * time.Second
+		var rateKeys []string
+		elapsed := counts.at.Sub(job.last.at).Seconds()
 		if point.Status == "connected" {
 			for name, rate := range counts.rates(job.last, 3*interval) {
 				point.Values[name] = rate
+				rateKeys = append(rateKeys, name)
 			}
 			job.failures = 0
 		} else {
@@ -190,13 +195,9 @@ func (m *monitorService) startJMX(ctx context.Context, p storedKafkaProfile, t j
 		}
 		job.last = counts
 		job.next = now.Add(interval * time.Duration(1<<job.failures))
-		m.jmx.history = append(m.jmx.history, jmxRecord{key, point})
-		m.jmx.size += len(point.Values)
-		for len(m.jmx.history) > 2400 || m.jmx.size > 64000 {
-			m.jmx.size -= len(m.jmx.history[0].point.Values)
-			m.jmx.history[0] = jmxRecord{}
-			m.jmx.history = m.jmx.history[1:]
-		}
+		jmxRAM{&m.jmx, key}.Add(point)
+		m.mu.Unlock()
+		persistentMetrics.submitTimed(key, "jmx", strconv.Itoa(int(t.BrokerID)), point.At, point, elapsed, rateKeys)
 		done <- point.Status
 	}()
 	return done, true
@@ -230,14 +231,13 @@ func (m *monitorService) pollJMX(ctx context.Context) {
 
 func (m *monitorService) jmxHistory(key string, from, to time.Time) []jmxSample {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	result := make([]jmxSample, 0)
-	for _, r := range m.jmx.history {
-		if r.key == key && !r.point.At.Before(from) && !r.point.At.After(to) {
-			result = append(result, r.point)
-		}
+	samples := jmxRAM{&m.jmx, key}.read(historyWindow{from, to})
+	m.mu.Unlock()
+	// Опубликованные измерения неизменяемы. Копируем карты для ответа вне общей блокировки.
+	for i := range samples {
+		samples[i].Values = maps.Clone(samples[i].Values)
 	}
-	return result
+	return samples
 }
 
 func (m *monitorService) probeJMX(w http.ResponseWriter, r *http.Request, p storedKafkaProfile) {

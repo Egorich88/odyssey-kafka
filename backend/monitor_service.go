@@ -41,6 +41,7 @@ type monitorProcess struct {
 }
 
 type monitorPoint struct {
+	historicalFields
 	Process          *monitorProcess              `json:"process,omitempty"`
 	InstalledVersion string                       `json:"installedVersion,omitempty"`
 	Batch            time.Time                    `json:"batch"`
@@ -162,7 +163,7 @@ type monitorSeries struct {
 	nextPoll time.Time
 }
 
-func (series *monitorSeries) history() []monitorPoint {
+func (series *monitorSeries) GetAll() []monitorPoint {
 	size := min(series.count, len(series.points))
 	result := make([]monitorPoint, 0, size)
 	for i := series.count - size; i < series.count; i++ {
@@ -282,13 +283,13 @@ func (m *monitorService) pollTarget(ctx context.Context, profile storedKafkaProf
 		return
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	series.counters = next
-	series.points[series.count%len(series.points)] = point
-	series.count++
+	series.Add(point)
 	if sample == nil {
 		series.nextPoll = now.Add(time.Minute)
 	}
+	m.mu.Unlock()
+	persistentMetrics.submitTimed(key, "ssh", strconv.Itoa(int(target.BrokerID)), point.At, point, now.Sub(previous.At).Seconds(), nil)
 }
 
 func (m *monitorService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -369,9 +370,38 @@ func (m *monitorService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	history := make(map[int32][]monitorPoint)
 	m.mu.Lock()
 	for id, series := range m.profiles[profileKey(profile)] {
-		history[id] = series.history()
+		history[id] = series.GetAll()
 	}
 	m.mu.Unlock()
+	if profile.Monitor != nil {
+		from, to := metricRange(r)
+		if to.IsZero() {
+			sendJSONError(w, "Некорректный диапазон истории", http.StatusBadRequest)
+			return
+		}
+		if !r.URL.Query().Has("range") && !r.URL.Query().Has("from") {
+			from = to.Add(-time.Hour)
+		}
+		window := historyWindow{from, to}
+		for _, target := range profile.Monitor.Targets {
+			if r.Context().Err() != nil {
+				return
+			}
+			id := target.BrokerID
+			live := history[id]
+			filtered := make([]monitorPoint, 0, len(live))
+			for _, p := range live {
+				if window.contains(p.At) {
+					filtered = append(filtered, p)
+				}
+			}
+			n := len(profile.Monitor.Targets)
+			points := mergedLimited(r.Context(), persistentMetrics, profileKey(profile), "ssh", strconv.Itoa(int(id)), window, filtered, 10000/n, metricQueryBytes/n)
+			if len(points) > 0 || live != nil {
+				history[id] = points
+			}
+		}
+	}
 	targets := []monitorTarget{}
 	publicKey := ""
 	if profile.Monitor != nil {

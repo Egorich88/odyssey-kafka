@@ -1,9 +1,10 @@
+import type { Historical } from '../historical';
 import { useEffect, useRef, useState } from 'react';
 import { ownerFetch } from '../../security/ownerSession';
 import type { TimeRange } from '../../components/page-header/types';
 import type { BrokerProfile } from './services';
 
-export interface JmxSample {
+export interface JmxSample extends Historical {
   brokerId: number; at: string; status: string; values?: Record<string, number>; vmVersion?: string;
 }
 const empty: JmxSample[] = [];
@@ -96,7 +97,7 @@ export function jmxBuckets(samples: JmxSample[], aggregateLatest = false) {
       }
     }
     const threads = data.flatMap(point => Number.isFinite(point.values!['jvm.ThreadCount']) && point.values!['jvm.ThreadCount'] >= 0 ? [point.values!['jvm.ThreadCount']] : []);
-    return {threads:threads.length ? threads.reduce((total,value)=>total+value,0) : null, timestamp, time:new Date(timestamp).toISOString(), covered:io.length,
+    return {...(rows.some(p=>p.statistics) ? {historicalBrokers:rows.filter(p=>p.statistics),resolution:Math.max(...rows.map(p=>p.resolution??0))} : {}),threads:threads.length ? threads.reduce((total,value)=>total+value,0) : null, timestamp, time:new Date(timestamp).toISOString(), covered:io.length,
       measuredAt: data.length ? Math.max(...data.map(point => Date.parse(point.at))) : null,
       requestRate: requestRates.length ? requestRates.reduce((total, value) => total + value, 0) : null,
       incoming:io.length ? io.reduce((v,p)=>v+p.values!['kafka.BytesInPerSec'],0):null,

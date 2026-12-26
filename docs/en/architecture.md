@@ -1,4 +1,6 @@
-# Architecture · Community Edition v4.4.5
+# Architecture · Community Edition v4.4.6
+
+The diagram shows the v4.4.5 baseline. Version 4.4.6 adds optional local metric storage.
 
 <a href="../../assets/architecture.svg"><img src="../../assets/architecture.svg" alt="Odyssey CE runtime and delivery pipelines" width="100%"></a>
 
@@ -24,7 +26,7 @@ SSH and JMX are optional and independent of Kafka authentication. A missing meas
 
 ## Storage and access
 
-Metric history is bounded in process memory. Restarting the backend clears samples and sessions. Selecting 30 days only filters available history.
+History is scoped to the profile, revision and cluster. Restarting clears RAM buffers. With persistence enabled, the backend reads committed samples from bbolt for the selected period (1, 6, 24 or 72 hours). Sessions remain in memory.
 
 One local owner signs in using a server session. The backend checks origin, CSRF, selected profile and revision for changes. The encrypted owner and profiles file `owner.enc` and its separate key `owner.key` use the Compose volumes `owner-data` and `owner-key`. Preserve both and the separate TLS material.
 

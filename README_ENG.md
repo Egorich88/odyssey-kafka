@@ -45,12 +45,23 @@ Positioning Odyssey as **Kafka Monitoring & Management** immediately states that
 
 ## Odyssey Core features
 
-- Russian and English UI, light and dark themes, Kafka profile switching, and a permanent Sidebar documentation link.
-- Overview, Brokers, Topics, Consumer Groups, offsets, lag, and message search.
-- Optional [Linux monitoring over SSH](docs/en/guide.md#linux-monitoring-over-ssh) with metric history, connection diagnostics, and Kafka process information.
-- PLAINTEXT, mTLS, and SASL PLAIN or SCRAM over TLS. GSSAPI is temporarily disabled.
-- A local owner account, server sessions, encrypted profiles, and a server-side Kafka address policy.
-- A Docker HTTPS wizard with a local CA, custom PEM, or Let's Encrypt for eligible public domains.
+### Community Edition v4.4.6 · Available now
+
+- ✅ Russian and English UI, light and dark themes, Kafka profile switching, and a permanent Sidebar documentation link.
+- ✅ Overview, Brokers, Topics, Consumer Groups, offsets, lag, and message search.
+- ✅ Optional [Linux monitoring over SSH](docs/en/guide.md#linux-monitoring-over-ssh) with metric history, connection diagnostics, and Kafka process information.
+- ✅ PLAINTEXT, mTLS, and SASL PLAIN or SCRAM over TLS. GSSAPI is temporarily disabled.
+- ✅ A local owner account, server sessions, encrypted profiles, and a server-side Kafka address policy.
+- ✅ A Docker HTTPS wizard with a local CA, custom PEM, or Let's Encrypt for eligible public domains.
+- ✅ Optional JVM/JMX via a Java helper and [Kafka, SSH and JMX history in RAM + bbolt](docs/en/architecture.md) for 1, 6, 24 or 72 hours. Saved history survives restarts. Persistence is off by default. Restart the backend to apply changes.
+
+### In Progress
+
+ACL management, offset resets and broker operations are unavailable.
+
+### Enterprise Edition · Roadmap
+
+7- and 30-day options are roadmap items. Activation is unavailable.
 
 [English documentation](https://egorich88.github.io/odyssey-kafka/en/) · [Документация RU](https://egorich88.github.io/odyssey-kafka/)
 

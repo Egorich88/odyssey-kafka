@@ -18,6 +18,8 @@ metadata:
   namespace: kafka-system
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: backend
@@ -26,23 +28,109 @@ spec:
       labels:
         app: backend
     spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: metrics-init
+          # Оба контейнера должны использовать одну сборку с поддержкой metrics-only.
+          image: &backendImage egorich27/kafka-control-backend:v4.4.6-candidate
+          command: ["/usr/local/bin/owner-storage-init", "metrics-only"]
+          env:
+            - name: ODYSSEY_METRICS_DIR
+              value: /state/metrics
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+              add: [CHOWN, FOWNER, DAC_OVERRIDE]
+          volumeMounts:
+            - name: metrics
+              mountPath: /state
       containers:
         - name: backend
-          image: egorich27/kafka-control-backend:latest  # замени на свой registry
+          image: *backendImage
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
           ports:
             - containerPort: 8080
+              name: https
+          readinessProbe:
+            httpGet: &health
+              scheme: HTTPS
+              path: /api/health
+              port: https
+            timeoutSeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: *health
+            timeoutSeconds: 3
+            periodSeconds: 20
+            failureThreshold: 5
           env:
-            - name: KAFKA_BOOTSTRAP_SERVERS
+            - name: ODYSSEY_METRICS_EXCLUSIVE
+              value: "true"
+            - name: ODYSSEY_METRICS_DIR
+              value: /var/lib/odyssey/metrics
+            - name: ODYSSEY_METRICS_ENABLED
+              value: "false"
+            - name: ODYSSEY_METRICS_RETENTION_HOURS
+              value: "72"
+            - name: ODYSSEY_METRICS_DISK_BYTES
+              value: "2147483648"
+            - name: ODYSSEY_DATA_DIR
+              value: /var/lib/odyssey/data
+            - name: ODYSSEY_KEY_FILE
+              value: /var/lib/odyssey/keys/owner.key
+            - name: ODYSSEY_PUBLIC_ORIGIN
               valueFrom:
                 configMapKeyRef:
-                  name: kafka-config
-                  key: bootstrap.servers
-            - name: KAFKA_HOME
-              value: "/opt/kafka"
+                  name: odyssey-backend
+                  key: public-origin
+            - name: ODYSSEY_TLS_CERT_FILE
+              value: /run/tls/server.crt
+            - name: ODYSSEY_TLS_KEY_FILE
+              value: /run/tls/server.key
           volumeMounts:
-            - name: kafka-bin
-              mountPath: /opt/kafka
+            - name: metrics
+              mountPath: /var/lib/odyssey/metrics
+              subPath: metrics
+            - name: owner-data
+              mountPath: /var/lib/odyssey/data
+              subPath: data
+            - name: owner-key
+              mountPath: /var/lib/odyssey/keys
+              subPath: keys
+              readOnly: true
+            - name: tls
+              mountPath: /run/tls
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
       volumes:
-        - name: kafka-bin
-          hostPath:
-            path: /opt/kafka   # путь к бинарникам Kafka на ноде (может отличаться)
+        - name: metrics
+          persistentVolumeClaim:
+            claimName: odyssey-metrics
+        - name: owner-data
+          persistentVolumeClaim:
+            claimName: odyssey-owner-data
+        - name: owner-key
+          persistentVolumeClaim:
+            claimName: odyssey-owner-key
+            readOnly: true
+        - name: tls
+          secret:
+            secretName: odyssey-backend-tls
+        - name: tmp
+          emptyDir: {}

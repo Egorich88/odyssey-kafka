@@ -1,3 +1,4 @@
+import { brokerSummary } from './historical';
 import odysseyI18n from '../i18n';
 import { useTranslation as useInterfaceLanguage } from 'react-i18next';
 /*
@@ -78,7 +79,7 @@ export default function Overview(): JSX.Element {
   const buckets = useMemo(()=>jmxBuckets(jmx),[jmx]);
   const jmxIO = buckets.some(b=>b.covered>0);
   const topicSamples = useMemo(()=>buckets.flatMap(b=>[...b.topics].map(([topic,value])=>({
-    time:b.time,timestamp:b.timestamp,topic,value
+    time:b.time,timestamp:b.timestamp,topic,value,brokerStats:brokerSummary(b.historicalBrokers,"topic."+topic+".MessagesInPerSec")
   }))),[buckets]);
   const [clusterHealthById, setClusterHealthById] = useState(
     () => new Map<string, { profile: typeof currentCluster; data: any }>()

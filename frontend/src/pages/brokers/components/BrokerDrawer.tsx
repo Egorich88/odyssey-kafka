@@ -1,3 +1,4 @@
+import { summaryText } from '../../historical';
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FiCopy, FiServer, FiX } from 'react-icons/fi';
@@ -138,11 +139,13 @@ export function BrokerHistory({ brokerId, history, range, snapshotDisk, sshConfi
   const format = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 });
   const diskFormat = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
   const na = t('brokersPage.na');
+  const diskPeak = timeline.reduce<typeof timeline[number] | undefined>((best,p) =>
+    (p.host?.statistics?.disk?.max ?? -1) > (best?.host?.statistics?.disk?.max ?? -1) ? p : best, undefined);
   const diskSample = timeline.findLast(point => point.storage.percent !== null);
   const disk = diskSample?.storage ?? snapshotDisk;
   const network = (['networkIn', 'networkOut'] as const).map(metric => ({
     metric, value: timeline.findLast(point => point[metric] !== null)?.[metric],
-    points: timeline.map(point => ({ at: point.at, value: point[metric] })),
+    points: timeline.map(point => ({ at: point.at, value: point[metric], hint:summaryText(point.host?.statistics?.[metric === 'networkIn' ? 'rx' : 'tx'],1/2**20) })),
   }));
   const networkMax = timeline.reduce((max, point) => Math.max(max, point.networkIn ?? 0, point.networkOut ?? 0), 1);
   const updated = timeline.findLast(point => [point.cpu, point.memory, point.networkIn, point.networkOut, point.storage.percent].some(value => value != null));
@@ -159,10 +162,10 @@ export function BrokerHistory({ brokerId, history, range, snapshotDisk, sshConfi
           <h4>{t('brokersPage.' + metric)}</h4>
           <strong>{value == null ? na : format.format(value) + '%'}</strong>
           <small>{absoluteLoad(metric, value, last?.host, format) ?? na}</small>
-          {last && <MetricSparkline area percentage values={timeline.map(point => ({ at: point.at, value: point[metric] }))} />}
+          {last && <MetricSparkline area percentage values={timeline.map(point => ({ at: point.at, value: point[metric], stat: point.host?.statistics?.[metric] }))} />}
         </section>;
       })}
-      <section className="broker-history-wide" data-metric="disk">
+      <section className="broker-history-wide" data-metric="disk" title={summaryText(diskPeak?.host?.statistics?.disk) || undefined}>
         <h4>{t('brokersPage.disk')}</h4>
         <strong>{disk?.percent != null ? formatDiskVolume(disk, diskFormat) + ' · ' + diskFormat.format(disk.percent) + '%' : na}</strong>
         {disk?.percent != null && <span className="brokers-disk-meter" aria-hidden="true"><span style={{ width: Math.min(100, Math.max(0, disk.percent)) + '%' }} /></span>}

@@ -32,7 +32,9 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -76,6 +78,13 @@ func main() {
 		}
 		return
 	}
+	if os.Getenv("ODYSSEY_METRICS_EXCLUSIVE") == "true" {
+		lock, err := lockMetricsDir(os.Getenv("ODYSSEY_METRICS_DIR"))
+		if err != nil {
+			log.Fatalf("Каталог метрик занят или недоступен: %v", err)
+		}
+		defer lock.Close()
+	}
 	owner, err := ownerFromEnvironment()
 	if err != nil {
 		log.Fatal("Защита владельца не настроена. Требуются ODYSSEY_DATA_DIR, ODYSSEY_KEY_FILE, ODYSSEY_PUBLIC_ORIGIN и локальный owner-init.")
@@ -97,13 +106,42 @@ func main() {
 	if err != nil {
 		log.Fatal("Некорректная серверная политика JMX-адресов")
 	}
+	if owner.secure && (os.Getenv("ODYSSEY_TLS_CERT_FILE") == "" || os.Getenv("ODYSSEY_TLS_KEY_FILE") == "") {
+		log.Fatal("Для HTTPS требуются пути к серверному сертификату и ключу")
+	}
+	if resolver, ok := kafkaProviders.brokerProvider.(interface{ confirmedCluster(string) string }); ok {
+		control, loadErr := loadStorageControl(resolver.confirmedCluster)
+		if loadErr == nil {
+			persistentMetrics = control.engine
+			activeHistoryWindow = control.cfg.retention()
+		}
+		http.Handle(storagePath, control)
+		http.Handle(storagePath+"/status", control)
+		if f, ok := resolver.(*FranzProvider); ok && persistentMetrics != nil {
+			f.clients.mu.Lock()
+			f.clients.onConfirm = persistentMetrics.requestRecovery
+			f.clients.mu.Unlock()
+		}
+		if loadErr != nil {
+			log.Printf("[metrics] unavailable: %v; сбор продолжается в RAM", loadErr)
+		}
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	http.HandleFunc("/api/monitoring/jmx", monitor.serveJMX)
 	monitor.jmx = newJMXRuntime()
 	http.HandleFunc("/api/monitoring/jmx/history", monitor.serveJMX)
-	go monitor.pollJMX(context.Background())
 	activeMonitor = monitor
 	http.Handle("/api/monitoring/ssh", monitor)
-	go monitor.poll(context.Background())
+	go func() {
+		if persistentMetrics != nil {
+			monitor.confirmMetricSources(ctx, persistentMetrics.cluster, kafkaProviders.brokerProvider.CheckConnection)
+		}
+		if ctx.Err() == nil {
+			go monitor.pollJMX(ctx)
+			monitor.poll(ctx)
+		}
+	}()
 	http.Handle("/api/kafka-profiles", profiles)
 	http.Handle("/api/kafka-profiles/", profiles)
 	// Проверка доступности самого Backend без подключения к Kafka.
@@ -200,6 +238,7 @@ func main() {
 
 	})
 	// ----- Маршруты для Overview (метрики кластера) -----
+	http.HandleFunc("/api/overview/history-bounds", monitor.historyBounds)
 	http.HandleFunc("/api/overview", getDashboardOverviewHandler)
 	http.HandleFunc("/api/overview/health", getDashboardHealthHandler)
 	http.HandleFunc("/api/overview/brokers", getDashboardBrokersHandler)
@@ -228,17 +267,25 @@ func main() {
 	port := ":8080"
 	log.Printf("Server running on %s", port)
 	server := &http.Server{Addr: port, Handler: owner.handler(http.DefaultServeMux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
+	go func() {
+		<-ctx.Done()
+		_ = server.Close()
+	}()
 	if owner.secure {
 		cert, key := os.Getenv("ODYSSEY_TLS_CERT_FILE"), os.Getenv("ODYSSEY_TLS_KEY_FILE")
-		if cert == "" || key == "" {
-			log.Fatal("Для HTTPS требуются пути к серверному сертификату и ключу")
-		}
+
 		err = server.ListenAndServeTLS(cert, key)
 	} else {
 		err = server.ListenAndServe()
 	}
+	stop()
+	if closeErr := persistentMetrics.Close(); closeErr != nil {
+		log.Printf("[metrics] ошибка при записи или закрытии: %v", closeErr)
+	}
 	if closer, ok := kafkaProviders.brokerProvider.(interface{ Close() }); ok {
 		closer.Close()
 	}
-	log.Fatal(err)
+	if err != http.ErrServerClosed {
+		log.Fatal(err)
+	}
 }

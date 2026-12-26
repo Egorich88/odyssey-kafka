@@ -13,6 +13,9 @@ import (
 	"time"
 )
 
+// Устанавливается при старте до регистрации HTTP-обработчиков.
+var activeHistoryWindow = communityHours * time.Hour
+
 // metricRange возвращает границы периода для исторических метрик Overview.
 //
 // В 4.2.35 фильтрация выполняется на сервере по Timestamp, а не по строке
@@ -20,21 +23,34 @@ import (
 // через полночь.
 func metricRange(r *http.Request) (time.Time, time.Time) {
 	now := time.Now()
+	retention := activeHistoryWindow
+	if persistentMetrics != nil {
+		retention = persistentMetrics.cfg.retention()
+	}
+	cutoff := now.Add(-retention)
 
-	fromRaw := r.URL.Query().Get("from")
-	toRaw := r.URL.Query().Get("to")
-	if fromRaw != "" && toRaw != "" {
-		if decoded, err := url.QueryUnescape(fromRaw); err == nil {
-			fromRaw = decoded
+	// Ошибочный запрос нельзя подменять историей за сутки.
+	invalid := func() (time.Time, time.Time) { return time.Time{}, time.Time{} }
+	if len(r.URL.RawQuery) > 2048 {
+		return invalid()
+	}
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(query["range"]) > 1 {
+		return invalid()
+	}
+	if query.Has("from") || query.Has("to") || query.Get("range") == "absolute" {
+		if len(query["from"]) != 1 || len(query["to"]) != 1 {
+			return invalid()
 		}
-		if decoded, err := url.QueryUnescape(toRaw); err == nil {
-			toRaw = decoded
+		from, fe := time.Parse(time.RFC3339Nano, query.Get("from"))
+		to, te := time.Parse(time.RFC3339Nano, query.Get("to"))
+		if fe != nil || te != nil || !from.Before(to) || to.After(now) {
+			return invalid()
 		}
-		from, fromErr := time.Parse(time.RFC3339, fromRaw)
-		to, toErr := time.Parse(time.RFC3339, toRaw)
-		if fromErr == nil && toErr == nil && from.Before(to) {
-			return from, to
+		if from.Before(cutoff) {
+			from = cutoff
 		}
+		return from, to
 	}
 
 	durations := map[string]time.Duration{
@@ -46,13 +62,17 @@ func metricRange(r *http.Request) (time.Time, time.Time) {
 		"6h":  6 * time.Hour,
 		"12h": 12 * time.Hour,
 		"24h": 24 * time.Hour,
-		"7d":  7 * 24 * time.Hour,
-		"30d": 30 * 24 * time.Hour,
+		"72h": communityHours * time.Hour,
+		"7d":  communityHours * time.Hour,
+		"30d": communityHours * time.Hour,
 	}
 
-	if duration, ok := durations[r.URL.Query().Get("range")]; ok {
-		return now.Add(-duration), now
+	if duration, ok := durations[query.Get("range")]; ok {
+		return now.Add(-min(duration, retention)), now
 	}
 
-	return now.Add(-24 * time.Hour), now
+	if query.Get("range") != "" {
+		return invalid()
+	}
+	return now.Add(-min(24*time.Hour, retention)), now
 }

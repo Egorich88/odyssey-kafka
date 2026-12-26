@@ -30,6 +30,8 @@ import './ksc-select.css';
 import { FiChevronDown } from "react-icons/fi";
 
 interface Option {
+    title?: string;
+    disabled?: boolean;
 
     value: string;
 
@@ -72,6 +74,7 @@ export default function KSCSelect({
             </span>
 
             <select
+                title={options.find(option => option.value === value)?.title}
 
                 value={value}
 
@@ -86,6 +89,8 @@ export default function KSCSelect({
                     <option
 
                         key={option.value}
+                        disabled={option.disabled}
+                        title={option.title}
 
                         value={option.value}
 

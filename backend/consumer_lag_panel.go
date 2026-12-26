@@ -35,6 +35,7 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"maps"
 	"net/http"
 	"sort"
 	"sync"
@@ -47,6 +48,7 @@ import (
 
 // LagPoint — точка графика одной Consumer Group с разбивкой lag по топикам.
 type LagPoint struct {
+	historicalFields
 	Time      string           `json:"time"`
 	Timestamp int64            `json:"timestamp"`
 	Group     string           `json:"group"`
@@ -117,8 +119,9 @@ func (s *lagMetricsStorage) getOrCreateBuffer(group string) *lagRingBuffer {
 	return buf
 }
 
-func (s *lagMetricsStorage) addPoint(group string, point LagPoint) {
-	buf := s.getOrCreateBuffer(group)
+func (s *lagMetricsStorage) Add(point LagPoint) {
+	point.Topics = maps.Clone(point.Topics)
+	buf := s.getOrCreateBuffer(point.Group)
 	buf.mu.Lock()
 	defer buf.mu.Unlock()
 
@@ -129,7 +132,7 @@ func (s *lagMetricsStorage) addPoint(group string, point LagPoint) {
 	}
 }
 
-func (s *lagMetricsStorage) getAllPoints() []LagPoint {
+func (s *lagMetricsStorage) GetAll() []LagPoint {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -169,7 +172,7 @@ func (s *lagMetricsStorage) getAllPoints() []LagPoint {
 // =============================================================================
 
 type LagCollector struct {
-	storage   *lagMetricsStorage
+	storage   hotHistory[LagPoint]
 	bootstrap string
 	mu        sync.Mutex
 	stopChan  chan struct{}
@@ -220,17 +223,35 @@ func (lc *LagCollector) collect() {
 
 	for group, totalLag := range lagMap {
 		if totalLag < 0 {
-			totalLag = 0
+			continue
 		}
 
-		lc.storage.addPoint(group, LagPoint{
+		point := LagPoint{
 			Time:      now.Format("15:04:05"),
 			Timestamp: now.UnixMilli(),
 			Group:     group,
 			Value:     totalLag,
 			Topics:    topicsMap[group],
-		})
+		}
+		lc.storage.Add(point)
+		persistentMetrics.submit(lc.bootstrap, "lag", group, time.UnixMilli(point.Timestamp), point)
 	}
+}
+
+// Нулевой lag достоверен только при известных смещениях всех партиций топика.
+func measuredTopicLag(client TopicReader, topic string, partitions map[int32]int64) (int64, bool) {
+	var lag int64
+	for partition, committed := range partitions {
+		if committed < 0 {
+			return 0, false
+		}
+		end, err := client.EndOffset(topic, partition)
+		if err != nil || end < 0 {
+			return 0, false
+		}
+		lag += max(0, end-committed)
+	}
+	return lag, len(partitions) > 0
 }
 
 func (lc *LagCollector) fetchConsumerLagsWithTopics() (
@@ -268,30 +289,17 @@ func (lc *LagCollector) fetchConsumerLagsWithTopics() (
 
 		var totalLag int64
 		groupTopics := make(map[string]int64)
-
 		for topic, partitions := range offsets {
-			var topicLag int64
-
-			for partition, block := range partitions {
-				if block < 0 {
-					continue
-				}
-
-				latestOffset, err := client.EndOffset(topic, partition)
-				if err != nil {
-					continue
-				}
-
-				lag := latestOffset - block
-				if lag > 0 {
-					topicLag += lag
-					totalLag += lag
-				}
+			n, valid := measuredTopicLag(client, topic, partitions)
+			if !valid {
+				break
 			}
-
-			groupTopics[topic] = topicLag
+			groupTopics[topic] = n
+			totalLag += n
 		}
-
+		if len(groupTopics) == 0 || len(groupTopics) != len(offsets) {
+			continue
+		}
 		result[groupName] = totalLag
 		topicsResult[groupName] = groupTopics
 	}
@@ -307,6 +315,7 @@ type consumerLagSnapshot struct {
 	Lag          int64
 	Status       string
 	LastActiveAt time.Time
+	ObservedAt   time.Time
 }
 
 var (
@@ -329,6 +338,7 @@ func getConsumerLagState(bootstrap string) map[string]consumerLagSnapshot {
 // collectConsumerLagRows получает актуальные state, lag и метаданные
 // Consumer Groups одним проходом по Admin API.
 func collectConsumerLagRows(parent context.Context, bootstrap string) ([]ConsumerLagRow, error) {
+	observed := time.Now()
 	ctx, cancel := context.WithTimeout(parent, kafkaReadTimeout)
 	defer cancel()
 	admin, err := kafkaProviders.groupMetricsProvider.OpenGroupMetrics(ctx, bootstrap)
@@ -348,12 +358,6 @@ func collectConsumerLagRows(parent context.Context, bootstrap string) ([]Consume
 		return nil, err
 	}
 
-	consumerLagStateMu.Lock()
-	defer consumerLagStateMu.Unlock()
-
-	stateCache := getConsumerLagState(bootstrap)
-	now := time.Now()
-
 	rows := make([]ConsumerLagRow, 0)
 
 	for groupName := range groupsMap {
@@ -370,67 +374,18 @@ func collectConsumerLagRows(parent context.Context, bootstrap string) ([]Consume
 			continue
 		}
 
-		topics := make(map[string]int64)
-
 		for topic, partitions := range offsets {
-			var topicLag int64
-
-			for partition, block := range partitions {
-				if block < 0 {
-					continue
-				}
-
-				endOffset, err := client.EndOffset(topic, partition)
-				if err != nil {
-					continue
-				}
-
-				lag := endOffset - block
-				if lag > 0 {
-					topicLag += lag
-				}
+			lag, valid := measuredTopicLag(client, topic, partitions)
+			if !valid {
+				continue
 			}
-
-			topics[topic] = topicLag
-		}
-
-		for topic, lag := range topics {
-			key := groupName + "\x00" + topic
-			previous, exists := stateCache[key]
-
-			lastActiveAt := previous.LastActiveAt
-			if members > 0 && status == "Stable" {
-				lastActiveAt = now
-			}
-
-			change := int64(0)
-			if exists {
-				change = lag - previous.Lag
-			}
-
-			stateCache[key] = consumerLagSnapshot{
-				Lag:          lag,
-				Status:       status,
-				LastActiveAt: lastActiveAt,
-			}
-
-			lastActivity := ""
-			if !lastActiveAt.IsZero() {
-				lastActivity = lastActiveAt.Format("15:04:05")
-			}
-
-			rows = append(rows, ConsumerLagRow{
-				Group:        groupName,
-				Topic:        topic,
-				Status:       status,
-				Lag:          lag,
-				Change:       change,
-				LastActivity: lastActivity,
-				Members:      members,
-			})
+			rows = append(rows, ConsumerLagRow{Group: groupName, Topic: topic, Status: status, Lag: lag, Members: members})
 		}
 	}
-
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	applyLagSnapshot(bootstrap, observed, rows)
 	sort.Slice(rows, func(i, j int) bool {
 		if rows[i].Group == rows[j].Group {
 			return rows[i].Topic < rows[j].Topic
@@ -439,6 +394,32 @@ func collectConsumerLagRows(parent context.Context, bootstrap string) ([]Consume
 	})
 
 	return rows, nil
+}
+
+// Сетевой обход завершён до блокировки. Повторно проверяем ревизию
+// внутри getConsumerLagState, чтобы не восстановить удалённую историю.
+func applyLagSnapshot(key string, observed time.Time, rows []ConsumerLagRow) {
+	consumerLagStateMu.Lock()
+	defer consumerLagStateMu.Unlock()
+	cache := getConsumerLagState(key)
+	for i := range rows {
+		row := &rows[i]
+		id := row.Group + "\x00" + row.Topic
+		prev, exists := cache[id]
+		if exists && !observed.Before(prev.ObservedAt) {
+			row.Change = row.Lag - prev.Lag
+		}
+		active := prev.LastActiveAt
+		if !observed.Before(prev.ObservedAt) {
+			if row.Members > 0 && row.Status == "Stable" {
+				active = observed
+			}
+			cache[id] = consumerLagSnapshot{Lag: row.Lag, Status: row.Status, LastActiveAt: active, ObservedAt: observed}
+		}
+		if !active.IsZero() {
+			row.LastActivity = active.Format("15:04:05")
+		}
+	}
 }
 
 // Глобальный сборщик истории lag.
@@ -490,6 +471,11 @@ func GetConsumerLagHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	from, to := metricRange(r)
+	if to.IsZero() {
+		sendJSONError(w, "Некорректный диапазон истории", http.StatusBadRequest)
+		return
+	}
 	ensureLagCollectorForBootstrap(bootstrap)
 
 	lagCollectorMu.RLock()
@@ -501,16 +487,8 @@ func GetConsumerLagHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	from, to := metricRange(r)
-	allPoints := collector.storage.getAllPoints()
-	points := make([]LagPoint, 0, len(allPoints))
-	for _, point := range allPoints {
-		stamp := time.UnixMilli(point.Timestamp)
-		if point.Timestamp == 0 || (!stamp.Before(from) && !stamp.After(to)) {
-			points = append(points, point)
-		}
-	}
-
+	points := windowPoints(collector.storage.GetAll(), historyWindow{from, to}, func(p LagPoint) int64 { return p.Timestamp }, true)
+	points = mergedHistory(r.Context(), persistentMetrics, bootstrap, "lag", "", historyWindow{from, to}, points)
 	rows, rowsErr := collectConsumerLagRows(r.Context(), bootstrap)
 	if rowsErr != nil {
 		log.Printf("[GetConsumerLagHandler] ошибка получения таблицы: %v", rowsErr)

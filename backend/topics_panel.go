@@ -27,6 +27,7 @@ import (
 
 // TopicsPanelPoint – точка графика для одного топика (скорость float64)
 type TopicsPanelPoint struct {
+	historicalFields
 	Time      string  `json:"time"`
 	Timestamp int64   `json:"timestamp"`
 	Topic     string  `json:"topic"`
@@ -78,8 +79,8 @@ func (s *topicsMetricsStorage) getOrCreateBuffer(topic string) *topicsRingBuffer
 	return buf
 }
 
-func (s *topicsMetricsStorage) addPoint(topic string, point TopicsPanelPoint) {
-	buf := s.getOrCreateBuffer(topic)
+func (s *topicsMetricsStorage) Add(point TopicsPanelPoint) {
+	buf := s.getOrCreateBuffer(point.Topic)
 	buf.mu.Lock()
 	defer buf.mu.Unlock()
 	buf.points[buf.idx] = point
@@ -89,7 +90,7 @@ func (s *topicsMetricsStorage) addPoint(topic string, point TopicsPanelPoint) {
 	}
 }
 
-func (s *topicsMetricsStorage) getAllPoints() []TopicsPanelPoint {
+func (s *topicsMetricsStorage) GetAll() []TopicsPanelPoint {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	result := make([]TopicsPanelPoint, 0)
@@ -118,7 +119,7 @@ func (s *topicsMetricsStorage) getAllPoints() []TopicsPanelPoint {
 }
 
 type TopicsPanelCollector struct {
-	storage     *topicsMetricsStorage
+	storage     hotHistory[TopicsPanelPoint]
 	bootstrap   string
 	lastOffsets map[string]int64
 	lastTime    time.Time
@@ -198,7 +199,8 @@ func (tc *TopicsPanelCollector) collect() {
 			Topic:     topic,
 			Value:     rate,
 		}
-		tc.storage.addPoint(topic, point)
+		tc.storage.Add(point)
+		persistentMetrics.submitTimed(tc.bootstrap, "topic", topic, time.UnixMilli(point.Timestamp), point, elapsed, nil)
 		log.Printf("[TopicsPanelCollector] topic=%s, delta=%d, rate=%.2f msg/s", topic, delta, rate)
 	}
 
@@ -245,7 +247,7 @@ func (tc *TopicsPanelCollector) fetchTopicOffsets() (map[string]int64, error) {
 }
 
 func (tc *TopicsPanelCollector) GetPoints() []TopicsPanelPoint {
-	all := tc.storage.getAllPoints()
+	all := tc.storage.GetAll()
 	// Защита от отрицательных значений
 	for i := range all {
 		if all[i].Value < 0 {
@@ -288,6 +290,11 @@ func GetTopicsPanelHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	from, to := metricRange(r)
+	if to.IsZero() {
+		sendJSONError(w, "Некорректный диапазон истории", http.StatusBadRequest)
+		return
+	}
 	ensureTopicsCollectorForBootstrap(bootstrap)
 
 	topicsCollectorMu.RLock()
@@ -299,15 +306,8 @@ func GetTopicsPanelHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	from, to := metricRange(r)
-	allPoints := collector.GetPoints()
-	points := make([]TopicsPanelPoint, 0, len(allPoints))
-	for _, point := range allPoints {
-		stamp := time.UnixMilli(point.Timestamp)
-		if point.Timestamp == 0 || (!stamp.Before(from) && !stamp.After(to)) {
-			points = append(points, point)
-		}
-	}
+	points := windowPoints(collector.GetPoints(), historyWindow{from, to}, func(p TopicsPanelPoint) int64 { return p.Timestamp }, true)
+	points = mergedHistory(r.Context(), persistentMetrics, bootstrap, "topic", "", historyWindow{from, to}, points)
 	response := TopicsPanelResponse{Points: points}
 	log.Printf("[GetTopicsPanelHandler] возвращаем %d точек", len(points))
 	_ = json.NewEncoder(w).Encode(response)

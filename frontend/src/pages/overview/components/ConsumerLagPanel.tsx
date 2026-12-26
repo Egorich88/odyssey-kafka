@@ -1,3 +1,4 @@
+import { summaryText, summaryKey, type Historical } from '../../historical';
 import odysseyI18n from '../../../i18n';
 import { useTranslation as useInterfaceLanguage } from 'react-i18next';
 import { getStableTopicColor } from './topicColor';
@@ -44,7 +45,7 @@ import axios from 'axios';
 import { useCluster } from '../../../contexts/ClusterContext';
 import { FiCheck, FiChevronDown, FiUsers } from 'react-icons/fi';
 
-interface LagPoint { time: string; timestamp?: number; group: string; value: number; topics?: Record<string, number>; }
+interface LagPoint extends Historical { time: string; timestamp?: number; group: string; value: number; topics?: Record<string, number>; }
 interface LagRow { group: string; topic: string; status: string; lag: number; change: number; lastActivity?: string; }
 
 const STATUS_META = {
@@ -88,7 +89,7 @@ function LagTooltip({ active, payload, label }) {
   label = new Date(Number(label)).toLocaleTimeString(odysseyI18n.language);
   if (!active || !payload?.length) return null;
 
-  const filtered = payload.filter((entry) => Number(entry.value) > 0);
+  const filtered = payload.filter((entry) => Number(entry.value) > 0 || entry.payload?.[summaryKey]?.[entry.dataKey]);
   if (!filtered.length) return null;
 
   return (
@@ -100,7 +101,8 @@ function LagTooltip({ active, payload, label }) {
           className="topics-tooltip-row"
           style={{ color: entry.color || 'var(--text-primary)' }}
         >
-          {entry.name}: <strong>{formatLag(entry.value)} lag</strong>
+          <span>{entry.name}: <strong>{formatLag(entry.value)} lag</strong>
+          {entry.payload?.[summaryKey]?.[entry.dataKey] && <small style={{display:"block",whiteSpace:"pre-line"}}>{entry.payload[summaryKey][entry.dataKey]}</small>}</span>
         </div>
       ))}
     </div>
@@ -138,7 +140,7 @@ export default function ConsumerLagPanel({ timeRange = '15m', refreshKey, hoverT
         { headers }
       );
 
-      const points = (response.data.points || []).map((point) => ({
+      const points = (response.data.points || []).filter(p => Number.isFinite(p.value)).map((point) => ({
         ...point,
         value: Math.max(0, point.value || 0)
       }));
@@ -202,7 +204,11 @@ export default function ConsumerLagPanel({ timeRange = '15m', refreshKey, hoverT
       const entry = timeMap.get(pointKey);
 
       Object.entries(point.topics).forEach(([topic, value]) => {
-        entry[`${point.group} (${topic})`] = Math.max(0, Number(value || 0));
+        if (!Number.isFinite(value)) return;
+        const key = point.group + ' (' + topic + ')';
+        const stat = point.statistics?.['topic:' + topic];
+        entry[key] = stat?.max ?? Math.max(0, Number(value));
+        if (stat) (entry[summaryKey] ??= Object.create(null))[key] = summaryText(stat);
       });
     });
 
