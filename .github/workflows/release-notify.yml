@@ -23,6 +23,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   notify:
@@ -35,7 +36,25 @@ jobs:
       startsWith(github.event.workflow_run.head_branch, 'v')
 
     steps:
+      - name: Проверить создание релиза в этой попытке CI
+        id: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          # Не повторяем доставку при ручном перезапуске самого Notifier.
+          if (( GITHUB_RUN_ATTEMPT > 1 )); then
+            echo "created=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" \
+            --jq 'any(.jobs[] | select(.name == "release") | .steps[]?; .name == "Create GitHub Release" and .conclusion == "success")')
+          echo "created=$created" >> "$GITHUB_OUTPUT"
+
       - name: Checkout release
+        if: steps.published.outputs.created == 'true'
         uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
@@ -43,6 +62,7 @@ jobs:
           fetch-tags: true
 
       - name: Install Russian CA certificates
+        if: steps.published.outputs.created == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y ca-certificates
@@ -53,6 +73,7 @@ jobs:
       # ============================================================
 
       - name: Prepare release information
+        if: steps.published.outputs.created == 'true'
         id: release
         env:
           REPO: ${{ github.repository }}
@@ -77,14 +98,12 @@ jobs:
           python3 -c 'from html import escape; import sys; sys.stdout.write(escape(sys.stdin.read()))' \
             < /tmp/changes.txt > /tmp/changes-telegram.txt
 
-          echo "=== Changes ==="
-          cat /tmp/changes.txt
-
       # ============================================================
       # SCREENSHOT
       # ============================================================
 
       - name: Find release screenshot
+        if: steps.published.outputs.created == 'true'
         id: screenshot
         env:
           TAG: ${{ steps.release.outputs.TAG }}
@@ -126,6 +145,7 @@ jobs:
       # ============================================================
 
       - name: Send release notification to MAX and Telegram
+        if: steps.published.outputs.created == 'true'
         env:
           MAX_TOKEN: ${{ secrets.MAX_BOT_TOKEN }}
           MAX_CHAT_ID: ${{ secrets.MAX_CHAT_ID }}
@@ -133,7 +153,8 @@ jobs:
           RELEASE_URL: ${{ steps.release.outputs.RELEASE_URL }}
           IMG_PATH: ${{ steps.screenshot.outputs.IMAGE_PATH }}
         run: |
-          set -e
+          set -eo pipefail
+          trap 'echo "::error::Ошибка отправки MAX"' ERR
 
           if [ -z "${MAX_TOKEN}" ]; then
             echo "ERROR: MAX_BOT_TOKEN is not configured."
@@ -154,9 +175,6 @@ jobs:
             echo "🔗 [Смотреть на GitHub](${RELEASE_URL})"
           } > /tmp/max-message.txt
 
-          echo "=== MAX MESSAGE ==="
-          cat /tmp/max-message.txt
-
           if [ -n "${IMG_PATH}" ] && [ -f "${IMG_PATH}" ]; then
             echo "Uploading screenshot to MAX..."
 
@@ -164,16 +182,13 @@ jobs:
             # STEP 1: Получаем URL для загрузки изображения
             # ======================================================
 
-            UPLOAD_INIT_RESULT=$(curl -k -sS \
+            UPLOAD_INIT_RESULT=$(curl -q -s --proto "=https" \
               -X POST \
               "https://platform-api2.max.ru/uploads?type=image" \
               -H "Authorization: ${MAX_TOKEN}")
 
-            echo "=== MAX UPLOAD INIT RESULT ==="
-            echo "${UPLOAD_INIT_RESULT}"
-
             UPLOAD_URL=$(echo "${UPLOAD_INIT_RESULT}" \
-              | jq -r '.url // empty')
+              | jq -r 2>/dev/null '.url // empty')
 
             if [ -z "${UPLOAD_URL}" ]; then
               echo "ERROR: MAX did not return upload URL."
@@ -186,23 +201,20 @@ jobs:
             # STEP 2: Загружаем изображение
             # ======================================================
 
-            UPLOAD_RESULT=$(curl -k -sS \
+            UPLOAD_RESULT=$(curl -q -s --proto "=https" \
               -X POST \
               "${UPLOAD_URL}" \
               -H "Authorization: ${MAX_TOKEN}" \
               -F "data=@${IMG_PATH}")
 
-            echo "=== MAX IMAGE UPLOAD RESULT ==="
-            echo "${UPLOAD_RESULT}"
-
             PHOTO_TOKEN=$(echo "${UPLOAD_RESULT}" \
-              | jq -r '.photos | to_entries | .[0].value.token // empty')
+              | jq -r 2>/dev/null '(.photos // {}) | to_entries | .[0].value.token // empty')
 
             # Некоторые ответы MAX могут содержать token
             # непосредственно в корне ответа.
             if [ -z "${PHOTO_TOKEN}" ]; then
               PHOTO_TOKEN=$(echo "${UPLOAD_RESULT}" \
-                | jq -r '.token // empty')
+                | jq -r 2>/dev/null '.token // empty')
             fi
 
             if [ -z "${PHOTO_TOKEN}" ]; then
@@ -244,15 +256,12 @@ jobs:
                     }
                   ]
                 }' \
-                | curl -k -sS \
+                | curl -q -s --proto "=https" \
                   -X POST \
                   "https://platform-api2.max.ru/messages?chat_id=${MAX_CHAT_ID}" \
                   -H "Authorization: ${MAX_TOKEN}" \
                   -H "Content-Type: application/json" \
                   -d @-)
-
-              echo "=== MAX SEND RESULT ==="
-              echo "${SEND_RESULT}"
 
               if echo "${SEND_RESULT}" | jq -e '.message' >/dev/null 2>&1; then
                 echo "MAX notification with screenshot sent successfully."
@@ -260,7 +269,7 @@ jobs:
               fi
 
               ERROR_CODE=$(echo "${SEND_RESULT}" \
-                | jq -r '.code // empty')
+                | jq -r 2>/dev/null '.code // empty')
 
               if [ "${ERROR_CODE}" = "attachment.not.ready" ] && [ "${ATTEMPT}" -lt 5 ]; then
                 echo "Image is not ready yet. Waiting 3 seconds..."
@@ -281,15 +290,12 @@ jobs:
                 format: "markdown",
                 notify: true
               }' \
-              | curl -k -sS \
+              | curl -q -s --proto "=https" \
                 -X POST \
                 "https://platform-api2.max.ru/messages?chat_id=${MAX_CHAT_ID}" \
                 -H "Authorization: ${MAX_TOKEN}" \
                 -H "Content-Type: application/json" \
                 -d @-)
-
-            echo "=== MAX SEND RESULT ==="
-            echo "${SEND_RESULT}"
 
             if ! echo "${SEND_RESULT}" | jq -e '.message' >/dev/null 2>&1; then
               echo "ERROR: MAX notification failed."
@@ -304,6 +310,7 @@ jobs:
       # ============================================================
 
       - name: Send release notification to Telegram
+        if: steps.published.outputs.created == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -311,7 +318,8 @@ jobs:
           RELEASE_URL: ${{ steps.release.outputs.RELEASE_URL }}
           IMG_PATH: ${{ steps.screenshot.outputs.IMAGE_PATH }}
         run: |
-          set -e
+          set -eo pipefail
+          trap 'echo "::error::Ошибка отправки Telegram"' ERR
 
           if [ -z "${TELEGRAM_BOT_TOKEN}" ]; then
             echo "ERROR: TELEGRAM_BOT_TOKEN is not configured."
@@ -326,7 +334,7 @@ jobs:
           if [ -n "${IMG_PATH}" ] && [ -f "${IMG_PATH}" ]; then
             echo "Sending screenshot to Telegram..."
 
-            PHOTO_RESULT=$(curl -sS \
+            PHOTO_RESULT=$(curl -q -s --proto "=https" \
               -X POST \
               "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendPhoto" \
               -F "chat_id=${TELEGRAM_CHAT_ID}" \
@@ -334,10 +342,7 @@ jobs:
               --form-string "caption=🚀 <b>Новый релиз: $(cat /tmp/telegram-title.txt)</b>" \
               -F "parse_mode=HTML")
 
-            echo "=== TELEGRAM PHOTO RESULT ==="
-            echo "${PHOTO_RESULT}"
-
-            if ! echo "${PHOTO_RESULT}" | jq -e '.ok == true' >/dev/null; then
+            if ! echo "${PHOTO_RESULT}" | jq -e '.ok == true' >/dev/null 2>&1; then
               echo "ERROR: Telegram screenshot notification failed."
               exit 1
             fi
@@ -349,20 +354,14 @@ jobs:
               echo "🔗 <a href=\"${RELEASE_URL}\">Смотреть на GitHub</a>"
             } > /tmp/telegram-message.txt
 
-            echo "=== TELEGRAM MESSAGE ==="
-            cat /tmp/telegram-message.txt
-
-            MESSAGE_RESULT=$(curl -sS \
+            MESSAGE_RESULT=$(curl -q -s --proto "=https" \
               -X POST \
               "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
               -d "chat_id=${TELEGRAM_CHAT_ID}" \
               -d "parse_mode=HTML" \
               --data-urlencode "text=$(cat /tmp/telegram-message.txt)")
 
-            echo "=== TELEGRAM MESSAGE RESULT ==="
-            echo "${MESSAGE_RESULT}"
-
-            if ! echo "${MESSAGE_RESULT}" | jq -e '.ok == true' >/dev/null; then
+            if ! echo "${MESSAGE_RESULT}" | jq -e '.ok == true' >/dev/null 2>&1; then
               echo "ERROR: Telegram release description notification failed."
               exit 1
             fi
@@ -379,20 +378,14 @@ jobs:
               echo "🔗 <a href=\"${RELEASE_URL}\">Смотреть на GitHub</a>"
             } > /tmp/telegram-message.txt
 
-            echo "=== TELEGRAM MESSAGE ==="
-            cat /tmp/telegram-message.txt
-
-            MESSAGE_RESULT=$(curl -sS \
+            MESSAGE_RESULT=$(curl -q -s --proto "=https" \
               -X POST \
               "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
               -d "chat_id=${TELEGRAM_CHAT_ID}" \
               -d "parse_mode=HTML" \
               --data-urlencode "text=$(cat /tmp/telegram-message.txt)")
 
-            echo "=== TELEGRAM MESSAGE RESULT ==="
-            echo "${MESSAGE_RESULT}"
-
-            if ! echo "${MESSAGE_RESULT}" | jq -e '.ok == true' >/dev/null; then
+            if ! echo "${MESSAGE_RESULT}" | jq -e '.ok == true' >/dev/null 2>&1; then
               echo "ERROR: Telegram notification failed."
               exit 1
             fi
