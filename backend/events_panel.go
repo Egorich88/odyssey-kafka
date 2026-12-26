@@ -121,7 +121,7 @@ func (b *eventRingBuffer) GetAll() []DashboardEvent {
 
 type EventCollector struct {
 	bootstrap             string
-	buffer                *eventRingBuffer
+	buffer                hotHistory[DashboardEvent]
 	stopChan              chan struct{}
 	interval              time.Duration
 	mu                    sync.Mutex
@@ -195,6 +195,7 @@ func (ec *EventCollector) addEvent(timeStr string, level EventLevel, source, key
 		Source:      source,
 	}
 	ec.buffer.Add(e)
+	persistentMetrics.event(ec.bootstrap, e)
 	log.Printf("[Event] %s %s %s (source: %s)", timeStr, level, msg, source)
 }
 
@@ -222,6 +223,7 @@ func (ec *EventCollector) addConsumerGroupEvent(
 		Source:      source,
 	}
 	ec.buffer.Add(e)
+	persistentMetrics.event(ec.bootstrap, e)
 	log.Printf("[Event] %s %s group=%s topic=%s status=%s %s",
 		timeStr, level, group, topic, status, msg)
 }
@@ -639,6 +641,11 @@ func getDashboardEventsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	from, to := metricRange(r)
+	if to.IsZero() {
+		sendJSONError(w, "Некорректный диапазон истории", http.StatusBadRequest)
+		return
+	}
 	ensureEventCollectorForBootstrap(bootstrap)
 
 	eventCollectorMu.RLock()
@@ -651,18 +658,8 @@ func getDashboardEventsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Отбираем события по тому же временному интервалу, что и графики.
-	from, to := metricRange(r)
-	allEvents := collector.GetEvents()
-	events := make([]DashboardEvent, 0, len(allEvents))
-	for _, event := range allEvents {
-		if event.Timestamp == 0 {
-			continue
-		} // Старые события без даты не привязываем к произвольному дню.
-		stamp := time.UnixMilli(event.Timestamp)
-		if !stamp.Before(from) && !stamp.After(to) {
-			events = append(events, event)
-		}
-	}
+	events := windowPoints(collector.GetEvents(), historyWindow{from, to}, func(p DashboardEvent) int64 { return p.Timestamp }, false)
+	events = mergedHistory(r.Context(), persistentMetrics, bootstrap, "events", "cluster", historyWindow{from, to}, events)
 	response := EventsResponse{Events: events}
 	_ = json.NewEncoder(w).Encode(response)
 }

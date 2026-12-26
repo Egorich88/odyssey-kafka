@@ -17,7 +17,7 @@ import './brokers/styles.css';
 function BrokersWorkspace({ profile, snapshot, stale }: { profile: BrokerProfile; snapshot: BrokerSnapshot; stale: boolean }) {
   const { t } = useTranslation();
   const { timeRange } = useDashboardControls();
-  const { history, configured: sshConfigured } = useMonitorHistory(profile);
+  const { history, configured: sshConfigured } = useMonitorHistory(profile, timeRange);
   const { jmxAvailability } = useClusterHealth();
   const jmx = useJmxHistory(profile, timeRange, snapshot);
   const [selection, setSelection] = useState<{ brokerId: number } | { topic: string } | null>(null);

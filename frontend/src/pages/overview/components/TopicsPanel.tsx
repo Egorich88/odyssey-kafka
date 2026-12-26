@@ -1,3 +1,4 @@
+import { summaryText, summaryKey, type Historical } from '../../historical';
 import odysseyI18n from '../../../i18n';
 import { useTranslation as useInterfaceLanguage } from 'react-i18next';
 import { getStableTopicColor } from './topicColor';
@@ -51,7 +52,7 @@ import PanelInfo from '../../../components/common/PanelInfo';
 import PanelFullscreenButton from './PanelFullscreenButton';
 import { FiChevronDown, FiChevronUp, FiBarChart2 } from 'react-icons/fi';
 
-interface TopicPoint { time: string; timestamp?: number; topic: string; value: number; }
+interface TopicPoint extends Historical { brokerStats?: string; time: string; timestamp?: number; topic: string; value: number; }
 
 // =========================================================================
 // Кастомный тултип – показывает только положительные значения
@@ -61,7 +62,7 @@ const TopicsTooltip = ({ active, payload, label }) => {
   if (!active || !payload || !payload.length) return null;
 
   // Отфильтровываем нулевые и отрицательные
-  const filtered = payload.filter(entry => entry.value > 0);
+  const filtered = payload.filter(entry => entry.value > 0 || entry.payload?.[summaryKey]?.[entry.dataKey]);
   if (filtered.length === 0) return null;
 
   return (
@@ -73,7 +74,8 @@ const TopicsTooltip = ({ active, payload, label }) => {
           className="topics-tooltip-row"
           style={{ color: entry.color || 'var(--text-primary)' }}
         >
-          {entry.name}: <strong>{entry.value.toFixed(1)} {odysseyI18n.t('interface.messagesSec')}</strong>
+          <span>{entry.name}: <strong>{entry.value.toFixed(1)} {odysseyI18n.t('interface.messagesSec')}</strong>
+          {entry.payload?.[summaryKey]?.[entry.dataKey] && <small style={{display:"block",whiteSpace:"pre-line"}}>{entry.payload[summaryKey][entry.dataKey]}</small>}</span>
         </div>
       ))}
     </div>
@@ -108,7 +110,7 @@ export default function TopicsPanel({ jmxPoints, timeRange = '15m', refreshKey, 
       if(signal.aborted) return;
 
       // Защита от отрицательных значений (обрезаем до нуля)
-      const safePoints = points.map(p => ({
+      const safePoints = points.filter(p => Number.isFinite(p.value)).map(p => ({
         ...p,
         value: Math.max(0, p.value || 0)
       }));
@@ -159,7 +161,9 @@ export default function TopicsPanel({ jmxPoints, timeRange = '15m', refreshKey, 
       }
       const entry = timeMap.get(pointKey);
       // Второй уровень защиты: обрезаем отрицательные
-      entry[point.topic] = Math.max(0, point.value || 0);
+      entry[point.topic] = Math.max(0, point.value);
+      const text = summaryText(point.statistics?.value) || point.brokerStats;
+      if (text) (entry[summaryKey] ??= Object.create(null))[point.topic] = text;
     }
     return Array.from(timeMap.values()).sort((a, b) => Number(a.timestamp || 0) - Number(b.timestamp || 0));
   };

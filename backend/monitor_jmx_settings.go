@@ -160,7 +160,13 @@ func (m *monitorService) serveJMX(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		from, to := metricRange(r)
-		_ = json.NewEncoder(w).Encode(m.jmxHistory(profileKey(profile), from, to))
+		if to.IsZero() {
+			sendJSONError(w, "Некорректный диапазон истории", http.StatusBadRequest)
+			return
+		}
+		key := profileKey(profile)
+		samples := m.jmxHistory(key, from, to)
+		_ = json.NewEncoder(w).Encode(mergedHistory(r.Context(), persistentMetrics, key, "jmx", "", historyWindow{from, to}, samples))
 		return
 	}
 	if r.Method == http.MethodPost {

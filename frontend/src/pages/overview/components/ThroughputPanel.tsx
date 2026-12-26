@@ -1,3 +1,4 @@
+import { brokerSummary, summaryText } from '../../historical';
 import odysseyI18n from '../../../i18n';
 import { useTranslation as useInterfaceLanguage } from 'react-i18next';
 import { nearestTime, cursorTime, formatTimestamp } from './overviewTime';
@@ -42,6 +43,11 @@ function ThroughputTooltip({ active=false, payload=[], label=0, jmx=false }) {
   useInterfaceLanguage();
   if (!active || !payload || !payload.length) return null;
 
+  const details = item => {
+    const row = item.payload;
+    const text = jmx ? brokerSummary(row?.historicalBrokers, item.dataKey === 'incoming' ? 'kafka.BytesInPerSec' : 'kafka.BytesOutPerSec') : summaryText(row?.statistics?.[item.dataKey]);
+    return text ? <small style={{display:'block',whiteSpace:'pre-line'}}>{text}</small> : null;
+  };
   const incomingItem = payload.find(p => p.dataKey === 'incoming');
   const outgoingItem = payload.find(p => p.dataKey === 'outgoing');
 
@@ -49,11 +55,11 @@ function ThroughputTooltip({ active=false, payload=[], label=0, jmx=false }) {
     <div className="throughput-tooltip">
       <div className="throughput-tooltip-title">{odysseyI18n.t('interface.time2')} {new Date(Number(label)).toLocaleTimeString(odysseyI18n.language)}</div>
       {incomingItem && (
-        <div className="throughput-tooltip-row" style={{ color: '#3b82f6' }}> {odysseyI18n.t(jmx?'interface.incoming':'interface.incomingMessages')} <strong>{incomingItem.value} {jmx?'B/s':'msg/s'}</strong>
+        <div className="throughput-tooltip-row" style={{ color: '#3b82f6' }}> {odysseyI18n.t(jmx?'interface.incoming':'interface.incomingMessages')} <span><strong>{incomingItem.value} {jmx?'B/s':'msg/s'}</strong>{details(incomingItem)}</span>
         </div>
       )}
       {outgoingItem && (
-        <div className="throughput-tooltip-row" style={{ color: '#8b5cf6' }}> {odysseyI18n.t(jmx?'interface.outgoing':'interface.outgoingMessages')} <strong>{outgoingItem.value} {jmx?'B/s':'msg/s'}</strong>
+        <div className="throughput-tooltip-row" style={{ color: '#8b5cf6' }}> {odysseyI18n.t(jmx?'interface.outgoing':'interface.outgoingMessages')} <span><strong>{outgoingItem.value} {jmx?'B/s':'msg/s'}</strong>{details(outgoingItem)}</span>
         </div>
       )}
     </div>

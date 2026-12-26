@@ -1,7 +1,7 @@
-# Выбор варианта с JMX затрагивает только backend. Для опубликованной версии используйте --no-build.
+# Выбор варианта с JMX затрагивает только backend. Для --no-build задайте ODYSSEY_JMX_IMAGE с поддержкой хранения.
 services:
   backend-service:
-    image: ${ODYSSEY_JMX_IMAGE:-egorich27/kafka-control-backend:v4.4.4-jmx}
+    image: ${ODYSSEY_JMX_IMAGE:-${COMPOSE_PROJECT_NAME:-odyssey}-backend:local-jmx}
     build:
       context: ./backend
       target: jmx

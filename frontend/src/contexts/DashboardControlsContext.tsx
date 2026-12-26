@@ -36,6 +36,7 @@ import {
 import {
   DEFAULT_REFRESH_INTERVAL,
   DEFAULT_TIME_RANGE,
+  RELATIVE_TIME_RANGES,
   STORAGE_KEYS,
 } from '../components/page-header/constants';
 
@@ -66,7 +67,7 @@ function loadInitialTimeRange(): TimeRange {
 
     const parsed = JSON.parse(stored) as TimeRange;
     if (parsed?.type === 'relative' && typeof parsed.id === 'string' && typeof parsed.label === 'string') {
-      return parsed;
+      return RELATIVE_TIME_RANGES.find(range => range.id === parsed.id) ?? DEFAULT_TIME_RANGE;
     }
     if (parsed?.type === 'absolute' && typeof parsed.from === 'string' && typeof parsed.to === 'string') {
       return parsed;

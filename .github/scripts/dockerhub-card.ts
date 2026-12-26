@@ -1,3 +1,4 @@
+import {releaseAge} from "./release-age.mjs";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -38,7 +39,6 @@ interface RepoInfo {
     title: string;
     repository: string;
     pulls: string;
-    updated: string;
     accent: string;
     hubUrl: string;
 }
@@ -200,7 +200,7 @@ async function stableRelease() {
     }
     await Promise.all([checkImage(FRONTEND_REPO, tag), checkImage(BACKEND_REPO, tag),
         checkImage(BACKEND_REPO, tag + "-jmx")]);
-    return tag;
+    return {tag, publishedAt: release.published_at};
 }
 
 interface BadgeSpec {
@@ -334,7 +334,8 @@ ${parts.join("\n")}
 
 /* ---------- MAIN ---------- */
 
-const tag = await stableRelease();
+const {tag, publishedAt} = await stableRelease();
+const age = releaseAge(publishedAt);
 const frontend = await fetchRepository(FRONTEND_REPO);
 const backend  = await fetchRepository(BACKEND_REPO);
 
@@ -356,7 +357,6 @@ const frontendInfo: RepoInfo = {
     title: "kafka-control-frontend",
     repository: `${frontend.namespace}/${frontend.name}`,
     pulls: formatPulls(frontend.pull_count),
-    updated: tag,
     accent: "#1D63ED",
     hubUrl: "https://hub.docker.com/r/egorich27/kafka-control-frontend"
 };
@@ -365,7 +365,6 @@ const backendInfo: RepoInfo = {
     title: "kafka-control-backend",
     repository: `${backend.namespace}/${backend.name}`,
     pulls: formatPulls(backend.pull_count),
-    updated: tag,
     accent: "#8B5CF6",
     hubUrl: "https://hub.docker.com/r/egorich27/kafka-control-backend"
 };
@@ -634,7 +633,7 @@ Downloads
     font-size="13"
     font-family="Segoe UI"
     fill="${COLOR_MUTED}">
-${frontendInfo.updated}
+${age}
 </text>
 
 <a xlink:href="${frontendInfo.hubUrl}" target="_blank">
@@ -737,22 +736,7 @@ ${backendInfo.pulls}
 Downloads
 </text>
 
-<g transform="translate(${CARD_RIGHT_X + 132}, 291)">
-    <circle cx="8" cy="8" r="8" fill="none" stroke="${COLOR_MUTED}" stroke-width="1.6"/>
-    <line x1="8" y1="8" x2="8" y2="3" stroke="${COLOR_MUTED}" stroke-width="1.6" stroke-linecap="round"/>
-    <line x1="8" y1="8" x2="12" y2="8" stroke="${COLOR_MUTED}" stroke-width="1.6" stroke-linecap="round"/>
-</g>
-
-<text
-    x="${CARD_RIGHT_X + 154}"
-    y="305"
-    font-size="13"
-    font-family="Segoe UI"
-    fill="${COLOR_MUTED}">
-${backendInfo.updated}
-</text>
-
-<g transform="translate(${CARD_RIGHT_X + 218}, 289)" font-family="Segoe UI">
+<g transform="translate(${CARD_RIGHT_X + 132}, 289)" font-family="Segoe UI">
     <rect width="138" height="23" rx="8" fill="#251E40" stroke="${backendInfo.accent}"/>
     <text x="69" y="16" text-anchor="middle" font-size="13" font-weight="600" fill="#C4B5FD">JMX · ${tag}-jmx</text>
     <text x="148" y="16" font-size="13" fill="${COLOR_MUTED_SOFT}">Shared pulls</text>

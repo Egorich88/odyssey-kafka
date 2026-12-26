@@ -34,6 +34,7 @@ export const RELATIVE_TIME_RANGES: RelativeTimeRange[] = [
   { type: 'relative', id: '6h', get label() { return odysseyI18n.t('interface.6Hours'); } },
   { type: 'relative', id: '12h', get label() { return odysseyI18n.t('interface.12Hours'); } },
   { type: 'relative', id: '24h', get label() { return odysseyI18n.t('interface.24Hours'); } },
+  { type: 'relative', id: '72h', get label() { return odysseyI18n.t('metricStorage.hours', { count: 72 }); } },
 ];
 
 export const REFRESH_INTERVALS: RefreshInterval[] = [

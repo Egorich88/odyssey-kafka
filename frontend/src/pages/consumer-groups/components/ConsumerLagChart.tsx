@@ -1,3 +1,4 @@
+import { summaryText, type Historical } from '../../historical';
 import odysseyI18n from '../../../i18n';
 import { useTranslation as useInterfaceLanguage } from 'react-i18next';
 /*
@@ -42,6 +43,9 @@ import {
     YAxis
 } from 'recharts';
 
+import { useDashboardControls } from '../../../contexts/DashboardControlsContext';
+import { useHistoryHint } from '../../../components/page-header/useHistoryHint';
+import { RELATIVE_TIME_RANGES } from '../../../components/page-header/constants';
 import KSCSelect from '../../../components/ui/select/KSCSelect';
 import { useCluster } from '../../../contexts/ClusterContext';
 import { ownerFetch } from '../../../security/ownerSession';
@@ -49,7 +53,7 @@ import '../styles/consumer-chart.css';
 import type { ConsumerGroup } from '../types/consumer-groups.types';
 import { formatLag } from '../utils/lag.utils';
 
-type TimeRange = '15m' | '1h' | '6h' | '24h';
+type TimeRange = '15m' | '1h' | '6h' | '24h' | '72h';
 
 const RANGE_OPTIONS: {
     value: TimeRange;
@@ -58,14 +62,17 @@ const RANGE_OPTIONS: {
     { value: '15m', get label() { return odysseyI18n.t('interface.last15Minutes'); } },
     { value: '1h', get label() { return odysseyI18n.t('interface.lastHour'); } },
     { value: '6h', get label() { return odysseyI18n.t('interface.last6Hours'); } },
-    { value: '24h', get label() { return odysseyI18n.t('interface.last24Hours2'); } }
+    { value: '24h', get label() { return odysseyI18n.t('interface.last24Hours2'); } },
+    ...RELATIVE_TIME_RANGES.filter(r => r.id === '72h').map(r => ({
+        value: r.id as TimeRange, get label() { return r.label; }
+    }))
 ];
 
 interface Props {
     group: ConsumerGroup | null;
 }
 
-interface LagPoint {
+interface LagPoint extends Historical {
     time: string;
     group: string;
     value: number;
@@ -75,9 +82,16 @@ export default function ConsumerLagChart({ group }: Props) {
   useInterfaceLanguage();
 
     const { currentCluster } = useCluster();
+    const { timeRange, setTimeRange } = useDashboardControls();
+    const { hint } = useHistoryHint(Boolean(group && currentCluster));
 
     const [range, setRange] =
         useState<TimeRange>('15m');
+
+    const absolute = timeRange.type === 'absolute';
+    const query = timeRange.type === 'absolute'
+        ? new URLSearchParams({from: timeRange.from, to: timeRange.to}).toString()
+        : 'range=' + range;
 
     const [points, setPoints] =
         useState<LagPoint[]>([]);
@@ -101,7 +115,7 @@ export default function ConsumerLagChart({ group }: Props) {
             try {
 
                 const response = await ownerFetch(
-                    `/api/overview/consumer-lag?range=${range}`,
+                    `/api/overview/consumer-lag?${query}`,
                     {
                         headers: {
                             'Content-Type': 'application/json',
@@ -122,7 +136,7 @@ export default function ConsumerLagChart({ group }: Props) {
                     setPoints(
                         (data.points ?? []).filter(
                             (point: LagPoint) =>
-                                point.group === group.name
+                                point.group === group.name && Number.isFinite(point.value)
                         )
                     );
                 }
@@ -148,13 +162,14 @@ export default function ConsumerLagChart({ group }: Props) {
             cancelled = true;
         };
 
-    }, [group?.name, currentCluster?.id, currentCluster?.revision, range]);
+    }, [group?.name, currentCluster?.id, currentCluster?.revision, query]);
 
 
     const chartData = useMemo(() =>
         points.map(point => ({
             time: point.time,
-            lag: point.value
+            lag: point.statistics?.value?.max ?? point.value,
+            summary: point.statistics?.value
         })),
         [points]
     );
@@ -183,14 +198,18 @@ export default function ConsumerLagChart({ group }: Props) {
 
                 <KSCSelect
                     label=""
-                    value={range}
-                    onChange={value =>
-                        setRange(value as TimeRange)
-                    }
-                    options={RANGE_OPTIONS.map(option => ({
+                    value={absolute ? 'absolute' : range}
+                    onChange={value => {
+                        const next = RELATIVE_TIME_RANGES.find(r => r.id === value);
+                        if (!next) return;
+                        if (absolute) setTimeRange(next);
+                        setRange(value as TimeRange);
+                    }}
+                    options={[...(absolute ? [{value:'absolute', label:odysseyI18n.t('interface.absoluteRange')}] : []), ...RANGE_OPTIONS.map(option => ({
                         value: option.value,
-                        label: option.label
-                    }))}
+                        label: option.label,
+                        title: hint(option.value)
+                    }))]}
                 />
 
             </div>
@@ -234,8 +253,8 @@ export default function ConsumerLagChart({ group }: Props) {
                             />
 
                             <Tooltip
-                                formatter={(value: number) => [
-                                    formatLag(value),
+                                formatter={(value: number, _name, item) => [
+                                    summaryText(item.payload.summary) || formatLag(value),
                                     'Lag'
                                 ]}
                                 contentStyle={{

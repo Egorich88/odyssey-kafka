@@ -1,0 +1,11 @@
+# Создаётся отдельно от Deployment. При обновлении сохраняйте этот PVC.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: odyssey-metrics
+  namespace: kafka-system
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi

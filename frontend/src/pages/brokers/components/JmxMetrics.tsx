@@ -23,7 +23,7 @@ export default function JmxMetrics({ samples, brokerId, configured, status, kafk
         const convert=(n:number)=>ratio?n*100:n;
         return <div key={k}><dt><strong>{k.slice(prefix.length)}</strong><small>{describeMetric(k, t)}</small></dt><dd>{k==='jvm.StartTime' ? new Date(last!.values![k]).toLocaleString(i18n.language)
           :format.format(convert(last!.values![k]))+' '+(ratio?'%':jmxUnit(k))}
-          {k!=='jvm.StartTime' && <MetricSparkline percentage={ratio} values={rows.map(p=>({at:Date.parse(p.at),value:p.values?.[k]==null?null:convert(p.values[k])}))} />}</dd></div>;
+          {k!=='jvm.StartTime' && <MetricSparkline percentage={ratio} values={rows.map(p=>({at:Date.parse(p.at),stat:p.statistics?.[k],factor:ratio?100:1,value:p.values?.[k]==null?null:convert(p.values[k])}))} />}</dd></div>;
       })}</dl>:<p className="brokers-empty">{t('jmx.noSamples')}</p>}</details>;
   })}</>;
 }

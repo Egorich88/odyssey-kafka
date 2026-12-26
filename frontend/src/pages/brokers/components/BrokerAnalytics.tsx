@@ -1,3 +1,4 @@
+import { brokerSummary, summaryText, type Summary } from '../../historical';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FiActivity, FiBarChart2, FiCpu, FiArrowDown, FiArrowUp } from 'react-icons/fi';
@@ -129,15 +130,17 @@ export function BrokerDistribution({ brokers, available, selected, onSelect }: {
   </BrokerPanel>;
 }
 
-export function MetricSparkline({ values, percentage, area = false, ceiling }: { area?: boolean; ceiling?: number; values: { at: number; value: number | null }[]; percentage: boolean }) {
+export function MetricSparkline({ values, percentage, area = false, ceiling }: { area?: boolean; ceiling?: number; values: { at: number; value: number | null; stat?: Summary; factor?:number; hint?:string }[]; percentage: boolean }) {
   const start = values[0]?.at ?? 0;
   const duration = (values.at(-1)?.at ?? start) - start;
   const gradient = useId();
-  const scale = ceiling ?? (percentage ? 100 : Math.max(1, ...values.map(point => point.value ?? 0)));
+  const scale = ceiling ?? (percentage ? 100 : Math.max(1, ...values.map(point => point.stat ? point.stat.max*(point.factor??1) : point.value ?? 0)));
   let previous: [number, number] | null = null;
   return <svg className="brokers-metric-sparkline" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true">
     {area && <defs><linearGradient id={gradient} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="36"><stop stopColor="var(--metric-color)" stopOpacity=".4" /><stop offset="1" stopColor="var(--metric-color)" stopOpacity=".04" /></linearGradient></defs>}
-    {values.map(({ at, value }) => {
+    {values.map(({ at, value, stat, factor=1, hint }, index) => {
+      const detail = hint || summaryText(stat,factor);
+      if (detail && stat) value = stat.max * factor;
       if (value === null) { previous = null; return null; }
       const point: [number, number] = [duration ? 100 * (at - start) / duration : 50, 33 - 30 * value / scale];
       const mark = previous
@@ -147,7 +150,10 @@ export function MetricSparkline({ values, percentage, area = false, ceiling }: {
         </g>
         : <circle key={at} cx={point[0]} cy={point[1]} r="1.5" />;
       previous = point;
-      return mark;
+      if (!detail) return mark;
+      const left = index && duration ? 50*(at+values[index-1].at-2*start)/duration : 0;
+      const right = index+1<values.length && duration ? 50*(at+values[index+1].at-2*start)/duration : 100;
+      return <g key={at}><title>{detail}</title>{mark}<rect x={left} y="0" width={right-left} height="36" fill="transparent"/></g>;
     })}
   </svg>;
 }
@@ -304,7 +310,7 @@ function BrokerMetricCards({ brokers, stale, samples, history, range, sshConfigu
         {row(t('brokerMetrics.gc'),fmt(sum(gcRates),' ms/s'))}
         <div className="broker-source-trend broker-threads">
           {row(t('brokersPage.threads'),fmt(sum(connected.flatMap(sample=>sample.values!['jvm.ThreadCount'] ?? []))))}
-          <MetricSparkline area percentage={false} values={buckets.map(bucket=>({at:bucket.timestamp,value:bucket.threads}))}/>
+          <MetricSparkline area percentage={false} values={buckets.map(bucket=>({at:bucket.timestamp,value:bucket.threads,hint:brokerSummary(bucket.historicalBrokers,"jvm.ThreadCount")}))}/>
         </div></div>
       </section>
       <section>{heading('Apache Kafka', <SiApachekafka aria-hidden />, 'kafkaInfo', jmxStatus)}{lastMeasurement}
@@ -316,12 +322,12 @@ function BrokerMetricCards({ brokers, stale, samples, history, range, sshConfigu
         </div>
         <div className="broker-kafka-traffic"><div className="broker-traffic-heading"><span>{t('brokerMetrics.kafkaTraffic')}</span><PanelInfo title={t('brokerMetrics.kafkaTraffic')} description={t('brokerMetrics.trafficInfo')}/></div>
         <TrafficCards kafka incoming={current?.incoming == null ? null : current.incoming / 2**20} outgoing={current?.outgoing == null ? null : current.outgoing / 2**20}
-          incomingHistory={buckets.map(bucket=>({at:bucket.timestamp,value:bucket.incoming == null ? null : bucket.incoming / 2**20}))}
-          outgoingHistory={buckets.map(bucket=>({at:bucket.timestamp,value:bucket.outgoing == null ? null : bucket.outgoing / 2**20}))}/>
+          incomingHistory={buckets.map(bucket=>({at:bucket.timestamp,hint:brokerSummary(bucket.historicalBrokers,"kafka.BytesInPerSec"),value:bucket.incoming == null ? null : bucket.incoming / 2**20}))}
+          outgoingHistory={buckets.map(bucket=>({at:bucket.timestamp,hint:brokerSummary(bucket.historicalBrokers,"kafka.BytesOutPerSec"),value:bucket.outgoing == null ? null : bucket.outgoing / 2**20}))}/>
         </div>
         <div className="broker-kafka-latency"><div className="broker-latency-label">{t('brokerMetrics.requestLatency')} <PanelInfo title={t('brokerMetrics.requestLatency')} description={t('brokersPage.latencyInfo')} /></div>
         {(['produce','fetch'] as const).map(k=><div key={k} className="broker-source-trend" data-series={k}>{row(t('brokerMetrics.' + k),fmt(current?.[k] ?? null,' ms'))}
-          <MetricSparkline percentage={false} values={buckets.map(b=>({at:b.timestamp,value:b[k]}))}/></div>)}
+          <MetricSparkline percentage={false} values={buckets.map(b=>({at:b.timestamp,value:b[k],hint:brokerSummary(b.historicalBrokers,k==="produce"?"kafka.Produce.TotalTimeMs.p95":"kafka.FetchConsumer.TotalTimeMs.p95")}))}/></div>)}
         </div>
         {row(t('brokersPage.errorsRate'), fmt(errorsPerSecond), errorsPerSecond === 0, t('brokersPage.errorsRateInfo'))}
         </div>
@@ -349,7 +355,7 @@ export function BrokerLatency({samples=[]}: {samples?: JmxSample[]}) {
   const gradient = useId().replace(/:/g, '');
   const [visible,setVisible] = useState({produce:true,fetch:true});
   const points = jmxBuckets(samples).flatMap((point,index,rows) =>
-    index && Math.floor(point.timestamp/30000)-Math.floor(rows[index-1].timestamp/30000)>1
+    index && Math.floor(point.timestamp/30000)-Math.floor(rows[index-1].timestamp/30000)>Math.max(1,(point.resolution??0)/30)
       ? [{...point,timestamp:rows[index-1].timestamp+30000,produce:null,fetch:null},point] : [point]);
   const available=points.some(p=>p.produce!==null || p.fetch!==null);
   return <BrokerPanel title={t('brokersPage.latency')} description={t('brokersPage.latencyInfo')} icon={<FiActivity aria-hidden />}
@@ -364,7 +370,10 @@ export function BrokerLatency({samples=[]}: {samples?: JmxSample[]}) {
       <div className="brokers-latency-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={points} margin={{ top: 10, right: 14, bottom: 4, left: 4 }}>
         <CartesianGrid vertical={false} stroke="var(--border-color)" strokeDasharray="3 5"/>
         <XAxis tick={{ fill: 'var(--text-secondary)', fontSize: 12 }} minTickGap={24} dataKey="timestamp" type="number" domain={['dataMin','dataMax']} tickFormatter={n=>new Date(n).toLocaleTimeString(i18n.language)} />
-        <YAxis width={65} tick={{ fill: 'var(--text-secondary)', fontSize: 12 }} unit=" ms" /><Tooltip contentStyle={{background:'var(--panel-bg)'}} labelFormatter={n=>new Date(Number(n)).toLocaleString(i18n.language)} />
+        <YAxis width={65} tick={{ fill: 'var(--text-secondary)', fontSize: 12 }} unit=" ms" /><Tooltip formatter={(value,name,item)=>{
+          const text=brokerSummary(item.payload.historicalBrokers,item.dataKey==='produce'?'kafka.Produce.TotalTimeMs.p95':'kafka.FetchConsumer.TotalTimeMs.p95');
+          return [text ? <span style={{whiteSpace:'pre-line'}}>{value} ms<br/>{text}</span> : value,name];
+        }} contentStyle={{background:'var(--panel-bg)'}} labelFormatter={n=>new Date(Number(n)).toLocaleString(i18n.language)} />
         {(['produce','fetch'] as const).map(k=>{
           const color=k==='produce'?'var(--accent-color)':'var(--brokers-replica-color)';
           return <defs key={k}><linearGradient id={gradient+k} x2="0" y2="1"><stop stopColor={color} stopOpacity={0.45}/><stop offset="100%" stopColor={color} stopOpacity={0.02}/></linearGradient></defs>;

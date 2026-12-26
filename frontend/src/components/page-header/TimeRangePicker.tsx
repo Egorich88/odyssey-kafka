@@ -36,6 +36,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import OdysseyTooltip from '../common/OdysseyTooltip';
 import { FiCalendar, FiChevronDown } from 'react-icons/fi';
+import { useCluster } from '../../contexts/ClusterContext';
+import { useHistoryHint } from './useHistoryHint';
 import { RELATIVE_TIME_RANGES } from './constants';
 import type { TimeRange } from './types';
 import './page-header.css';
@@ -72,6 +74,15 @@ export default function TimeRangePicker({ value, onChange }: Props) {
   const [open, setOpen] = useState(false);
   const { t } = useTranslation();
   const tooltipId = useId();
+  const {currentCluster} = useCluster();
+  const {hint, hours, first} = useHistoryHint(open, currentCluster);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!open) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [open]);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -106,12 +117,18 @@ export default function TimeRangePicker({ value, onChange }: Props) {
     ? RELATIVE_TIME_RANGES.find(range => range.id === value.id)?.label ?? value.label
     : `${formatAbsolute(value.from)} — ${formatAbsolute(value.to)}`;
 
+  const windowMs = (hours ?? 0) * 3600000;
+  // datetime-local показывает минуты. Округляем нижнюю границу внутрь окна.
+  const minimum = (time:number) => Math.max(time - windowMs, Math.floor((first ?? 0) / 60000) * 60000);
+  const earliest = toInputValue(new Date(Math.ceil(minimum(now) / 60000) * 60000));
+  const latest = toInputValue(new Date(now));
+  const validAt = (time: number) => {
+    const start = Date.parse(from);
+    const end = Date.parse(to);
+    return !!hours && start >= minimum(time) && start < end && end <= time;
+  };
   const applyAbsolute = () => {
-    if (!from || !to) return;
-
-    const fromDate = new Date(from);
-    const toDate = new Date(to);
-    if (fromDate >= toDate) return;
+    if (!validAt(Date.now())) return;
 
     onChange({
       type: 'absolute',
@@ -151,6 +168,8 @@ export default function TimeRangePicker({ value, onChange }: Props) {
               <button
                 type="button"
                 key={range.id}
+                title={hint(range.id)}
+                aria-description={hint(range.id)}
                 className={value.type === 'relative' && value.id === range.id ? 'selected' : ''}
                 onClick={() => {
                   onChange(range);
@@ -171,6 +190,7 @@ export default function TimeRangePicker({ value, onChange }: Props) {
               <span>{odysseyI18n.t('interface.from')}</span>
               <input
                 type="datetime-local"
+                min={earliest} max={latest} disabled={!hours}
                 value={from}
                 onChange={(event) => setFrom(event.target.value)}
               />
@@ -179,6 +199,7 @@ export default function TimeRangePicker({ value, onChange }: Props) {
               <span>{odysseyI18n.t('interface.to')}</span>
               <input
                 type="datetime-local"
+                min={earliest} max={latest} disabled={!hours}
                 value={to}
                 onChange={(event) => setTo(event.target.value)}
               />
@@ -189,7 +210,7 @@ export default function TimeRangePicker({ value, onChange }: Props) {
             type="button"
             className="page-header-apply-button"
             onClick={applyAbsolute}
-            disabled={!from || !to || new Date(from) >= new Date(to)}
+            disabled={!validAt(now)}
           > {odysseyI18n.t('interface.apply')} </button>
         </div>
       )}

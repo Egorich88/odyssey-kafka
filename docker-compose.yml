@@ -11,6 +11,7 @@ x-backend: &backend
   tmpfs: [/tmp]
   environment: &owner-environment
     ODYSSEY_HTTPS_RECEIPT: /run/https-status/active.json
+    ODYSSEY_METRICS_DIR: /var/lib/odyssey/metrics
     ODYSSEY_DATA_DIR: /var/lib/odyssey/data
     ODYSSEY_KEY_FILE: /var/lib/odyssey/keys/owner.key
     ODYSSEY_PUBLIC_ORIGIN: ${ODYSSEY_PUBLIC_ORIGIN:-https://localhost:8443}
@@ -32,6 +33,7 @@ services:
     restart: "no"
     volumes:
       - owner-data:/var/lib/odyssey/data
+      - odyssey-metrics:/var/lib/odyssey/metrics
       - owner-key:/var/lib/odyssey/keys
 
   # CA и серверные ключи создаются внутри отдельных томов, вне образов и Git.
@@ -93,6 +95,14 @@ services:
 
   backend-service:
     <<: *backend
+    stop_grace_period: 60s
+    environment:
+      <<: *owner-environment
+      ODYSSEY_METRICS_EXCLUSIVE: "true"
+      ODYSSEY_METRICS_ENABLED: ${ODYSSEY_METRICS_ENABLED:-false}
+      ODYSSEY_METRICS_RETENTION_HOURS: "${ODYSSEY_METRICS_RETENTION_HOURS:-}"
+      ODYSSEY_METRICS_RETENTION_DAYS: "${ODYSSEY_METRICS_RETENTION_DAYS:-}"
+      ODYSSEY_METRICS_DISK_BYTES: ${ODYSSEY_METRICS_DISK_BYTES:-2147483648}
     command: ["/bin/sh", "-ec", "while [ ! -s /var/lib/odyssey/data/owner.enc ]; do sleep 2; done; exec kafka-backend"]
     restart: unless-stopped
     depends_on:
@@ -102,6 +112,7 @@ services:
         condition: service_completed_successfully
     volumes:
       - owner-data:/var/lib/odyssey/data
+      - odyssey-metrics:/var/lib/odyssey/metrics
       - owner-key:/var/lib/odyssey/keys:ro
       - backend-tls:/run/tls:ro
       - https-status:/run/https-status:ro
@@ -199,6 +210,7 @@ networks:
 
 volumes:
   https-status:
+  odyssey-metrics:
   owner-data:
   owner-key:
   tls-ca:

@@ -9,6 +9,7 @@ const controls = vi.hoisted(() => ({
   isRefreshing: false, pageLoading: false, setTimeRange: vi.fn(), setRefreshInterval: vi.fn(), refreshNow: vi.fn(),
 }));
 vi.mock('../../contexts/DashboardControlsContext', () => ({ useDashboardControls: () => controls }));
+vi.mock('../../contexts/ClusterContext', () => ({ useCluster: () => ({currentCluster:null}) }));
 vi.mock('./HeaderClusterStatus', () => ({ default: () => null }));
 vi.mock('react-i18next', async (original) => ({ ...await original<typeof import('react-i18next')>(), useTranslation: () => ({
   t: (key: string) => key.split('.').reduce((value: any, part) => value?.[part], ru),

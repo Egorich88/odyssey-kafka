@@ -68,10 +68,13 @@ func (f *FranzProvider) CheckConnection(ctx context.Context, key string, _ []str
 // Сетевые запросы выполняются вне блокировки. Закрытие kgo прерывает
 // операции удалённой ревизии, отмена отдельного запроса не закрывает общий клиент.
 type franzClientManager struct {
-	mu       sync.Mutex
-	policy   *kafkaAddressPolicy
-	snapshot func(string) (kafkaAuthConfig, uint64)
-	entries  map[string]*franzEntry
+	// Сборщики читают только подтверждённый ID без блокировки создания клиента.
+	confirmed sync.Map
+	onConfirm func()
+	mu        sync.Mutex
+	policy    *kafkaAddressPolicy
+	snapshot  func(string) (kafkaAuthConfig, uint64)
+	entries   map[string]*franzEntry
 }
 type franzEntry struct {
 	client   *kgo.Client
@@ -111,9 +114,15 @@ func (m *franzClientManager) confirm(key string, e *franzEntry, id string) error
 		return errFranzStale
 	}
 	if e.cluster != "" && e.cluster != id {
+		m.confirmed.Delete(key)
 		return errFranzCluster
 	}
 	e.cluster = id
+	if id != "" {
+		if _, loaded := m.confirmed.LoadOrStore(key, id); !loaded && m.onConfirm != nil {
+			m.onConfirm()
+		}
+	}
 	return nil
 }
 func (m *franzClientManager) invalidate(id string) {
@@ -123,6 +132,7 @@ func (m *franzClientManager) invalidate(id string) {
 		if strings.HasPrefix(key, id+":") {
 			if _, rev := m.snapshot(key); rev == 0 {
 				delete(m.entries, key)
+				m.confirmed.Delete(key)
 				retired = append(retired, e.client)
 			}
 		}
@@ -136,8 +146,15 @@ func (m *franzClientManager) close() {
 	m.mu.Lock()
 	entries := m.entries
 	m.entries = nil
+	m.confirmed.Clear()
 	m.mu.Unlock()
 	for _, e := range entries {
 		e.client.Close()
 	}
+}
+
+func (f *FranzProvider) confirmedCluster(key string) string {
+	id, _ := f.clients.confirmed.Load(key)
+	cluster, _ := id.(string)
+	return cluster
 }
